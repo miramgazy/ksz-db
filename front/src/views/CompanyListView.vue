@@ -330,14 +330,30 @@
           />
         </div>
 
-        <!-- Active Column Filters Banner (City, Versions, Licence Type, License Status) -->
+        <!-- Active Column Filters Banner (City, Versions, Licence Type, License Status, Department) -->
         <div
-          v-if="selectedCities.length > 0 || selectedVersions.length > 0 || selectedLicenceTypes.length > 0 || selectedLicenseStatuses.length > 0"
+          v-if="selectedCities.length > 0 || selectedVersions.length > 0 || selectedLicenceTypes.length > 0 || selectedLicenseStatuses.length > 0 || selectedDepartments.length > 0"
           class="mt-3 flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
         >
           <span class="text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-1">
             <i class="pi pi-filter text-[11px] text-slate-400"></i>
             Фильтры колонок:
+          </span>
+
+          <!-- Department Filter Tag -->
+          <span
+            v-if="selectedDepartments.length > 0"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 font-medium"
+          >
+            <span>Департаменты ({{ selectedDepartments.length }}): <strong>{{ selectedDepartments.join(', ') }}</strong></span>
+            <button
+              type="button"
+              class="hover:text-teal-900 dark:hover:text-white cursor-pointer ml-0.5"
+              title="Сбросить фильтр департаментов"
+              @click="clearDepartmentFilter"
+            >
+              <i class="pi pi-times text-[10px]"></i>
+            </button>
           </span>
 
           <!-- City Filter Tag -->
@@ -664,7 +680,7 @@
           </Column>
 
           <!-- License Type -->
-          <Column field="licence_type" :sortable="true" style="min-width: 135px; white-space: nowrap">
+          <Column field="licence_type" style="min-width: 135px; white-space: nowrap">
             <template #header>
               <div class="flex items-center justify-between gap-1 w-full" @click.stop>
                 <span class="font-bold text-slate-700 dark:text-slate-200">Лицензия</span>
@@ -695,7 +711,7 @@
           </Column>
 
           <!-- Version / Distribution -->
-          <Column field="iiko_version" :sortable="true" style="min-width: 130px; white-space: nowrap">
+          <Column field="iiko_version" style="min-width: 130px; white-space: nowrap">
             <template #header>
               <div class="flex items-center justify-between gap-1 w-full" @click.stop>
                 <span class="font-bold text-slate-700 dark:text-slate-200">Версия</span>
@@ -743,7 +759,29 @@
           </Column>
 
           <!-- Department -->
-          <Column field="department" header="Департамент" :sortable="true" style="min-width: 130px; white-space: nowrap">
+          <Column field="department" style="min-width: 140px; white-space: nowrap">
+            <template #header>
+              <div class="flex items-center justify-between gap-1 w-full" @click.stop>
+                <span class="font-bold text-slate-700 dark:text-slate-200">Департамент</span>
+                <button
+                  type="button"
+                  class="relative w-6 h-6 rounded flex items-center justify-center transition cursor-pointer shrink-0"
+                  :class="selectedDepartments.length > 0
+                    ? 'bg-teal-100 text-teal-700 dark:bg-teal-950/80 dark:text-teal-300 font-bold border border-teal-300 dark:border-teal-700 shadow-2xs'
+                    : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                  :title="selectedDepartments.length > 0 ? `Фильтр департаментов: выбрано ${selectedDepartments.length}` : 'Фильтр по департаментам'"
+                  @click.stop="toggleDepartmentPopover"
+                >
+                  <i class="pi pi-filter text-[11px]"></i>
+                  <span
+                    v-if="selectedDepartments.length > 0"
+                    class="absolute -top-1.5 -right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-teal-600 text-white text-[9px] font-bold flex items-center justify-center shadow-xs"
+                  >
+                    {{ selectedDepartments.length }}
+                  </span>
+                </button>
+              </div>
+            </template>
             <template #body="{ data }">
               <span class="text-xs font-medium text-slate-700 dark:text-slate-200">
                 {{ data.department || 'Запад' }}
@@ -1012,11 +1050,19 @@
           </button>
         </div>
 
-        <!-- Counter info -->
-        <div class="text-[10px] text-slate-400 dark:text-slate-500 px-1 flex items-center justify-between">
-          <span>Все доступные версии ({{ displayedVersionsList.length }}):</span>
-          <span v-if="selectedVersions.length > 0" class="text-indigo-600 dark:text-indigo-400 font-semibold">
-            Выбрано: {{ selectedVersions.length }}
+        <!-- Select All / Deselect All Checkbox -->
+        <div class="flex items-center justify-between px-1.5 py-1 bg-slate-50 dark:bg-slate-800/60 rounded border border-slate-200/70 dark:border-slate-700/70 select-none">
+          <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-200 text-xs">
+            <Checkbox
+              :binary="true"
+              :modelValue="isAllVersionsSelected"
+              :indeterminate="isVersionsIndeterminate"
+              @change="toggleSelectAllVersions"
+            />
+            <span>Выбрать все</span>
+          </label>
+          <span class="text-[10px] text-slate-400 font-mono">
+            {{ selectedVersions.length }} / {{ displayedVersionsList.length }}
           </span>
         </div>
 
@@ -1060,6 +1106,22 @@
           >
             Сбросить ({{ selectedLicenseStatuses.length }})
           </button>
+        </div>
+
+        <!-- Select All / Deselect All Checkbox -->
+        <div class="flex items-center justify-between px-1.5 py-1 bg-slate-50 dark:bg-slate-800/60 rounded border border-slate-200/70 dark:border-slate-700/70 select-none">
+          <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-200 text-xs">
+            <Checkbox
+              :binary="true"
+              :modelValue="isAllLicenseStatusesSelected"
+              :indeterminate="isLicenseStatusesIndeterminate"
+              @change="toggleSelectAllLicenseStatuses"
+            />
+            <span>Выбрать все</span>
+          </label>
+          <span class="text-[10px] text-slate-400 font-mono">
+            {{ selectedLicenseStatuses.length }} / {{ licenseStatusOptions.length }}
+          </span>
         </div>
 
         <!-- Checkbox list of statuses -->
@@ -1124,6 +1186,22 @@
           </button>
         </div>
 
+        <!-- Select All / Deselect All Checkbox -->
+        <div class="flex items-center justify-between px-1.5 py-1 bg-slate-50 dark:bg-slate-800/60 rounded border border-slate-200/70 dark:border-slate-700/70 select-none">
+          <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-200 text-xs">
+            <Checkbox
+              :binary="true"
+              :modelValue="isAllCitiesSelected"
+              :indeterminate="isCitiesIndeterminate"
+              @change="toggleSelectAllCities"
+            />
+            <span>Выбрать все</span>
+          </label>
+          <span class="text-[10px] text-slate-400 font-mono">
+            {{ selectedCities.length }} / {{ displayedCitiesList.length }}
+          </span>
+        </div>
+
         <!-- Checkbox list of cities -->
         <div class="max-h-52 overflow-y-auto flex flex-col gap-1 pr-1 divide-y divide-slate-100 dark:divide-slate-800/60">
           <label
@@ -1186,6 +1264,22 @@
           </button>
         </div>
 
+        <!-- Select All / Deselect All Checkbox -->
+        <div class="flex items-center justify-between px-1.5 py-1 bg-slate-50 dark:bg-slate-800/60 rounded border border-slate-200/70 dark:border-slate-700/70 select-none">
+          <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-200 text-xs">
+            <Checkbox
+              :binary="true"
+              :modelValue="isAllLicenceTypesSelected"
+              :indeterminate="isLicenceTypesIndeterminate"
+              @change="toggleSelectAllLicenceTypes"
+            />
+            <span>Выбрать все</span>
+          </label>
+          <span class="text-[10px] text-slate-400 font-mono">
+            {{ selectedLicenceTypes.length }} / {{ displayedLicenceTypesList.length }}
+          </span>
+        </div>
+
         <!-- Checkbox list of licence types -->
         <div class="max-h-52 overflow-y-auto flex flex-col gap-1 pr-1 divide-y divide-slate-100 dark:divide-slate-800/60">
           <label
@@ -1205,6 +1299,84 @@
             class="text-slate-400 dark:text-slate-500 text-center py-3 text-xs italic"
           >
             Типов лицензий не найдено
+          </div>
+        </div>
+      </div>
+    </Popover>
+
+    <!-- Column Header Filter: Department Popover -->
+    <Popover ref="departmentPopover">
+      <div class="w-64 p-2 flex flex-col gap-2 text-xs">
+        <div class="flex items-center justify-between pb-1.5 border-b border-slate-100 dark:border-slate-800">
+          <span class="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+            <i class="pi pi-compass text-teal-600 dark:text-teal-400 text-xs"></i>
+            Департаменты
+          </span>
+          <button
+            v-if="selectedDepartments.length > 0"
+            type="button"
+            class="text-[11px] text-rose-500 hover:text-rose-700 dark:hover:text-rose-400 cursor-pointer font-medium"
+            @click="clearDepartmentFilter"
+          >
+            Сбросить ({{ selectedDepartments.length }})
+          </button>
+        </div>
+
+        <!-- Search input for Department -->
+        <div class="relative">
+          <IconField iconPosition="left" class="w-full">
+            <InputIcon class="pi pi-search text-xs text-slate-400" />
+            <InputText
+              v-model="departmentSearchQuery"
+              placeholder="Поиск департамента..."
+              class="w-full !text-xs !py-1 !pl-7 !pr-6"
+            />
+          </IconField>
+          <button
+            v-if="departmentSearchQuery"
+            type="button"
+            class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-[10px] cursor-pointer"
+            @click="departmentSearchQuery = ''"
+          >
+            <i class="pi pi-times"></i>
+          </button>
+        </div>
+
+        <!-- Select All / Deselect All Checkbox -->
+        <div class="flex items-center justify-between px-1.5 py-1 bg-slate-50 dark:bg-slate-800/60 rounded border border-slate-200/70 dark:border-slate-700/70 select-none">
+          <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-200 text-xs">
+            <Checkbox
+              :binary="true"
+              :modelValue="isAllDepartmentsSelected"
+              :indeterminate="isDepartmentsIndeterminate"
+              @change="toggleSelectAllDepartments"
+            />
+            <span>Выбрать все</span>
+          </label>
+          <span class="text-[10px] text-slate-400 font-mono">
+            {{ selectedDepartments.length }} / {{ displayedDepartmentsList.length }}
+          </span>
+        </div>
+
+        <!-- Checkbox list of departments -->
+        <div class="max-h-52 overflow-y-auto flex flex-col gap-1 pr-1 divide-y divide-slate-100 dark:divide-slate-800/60">
+          <label
+            v-for="dept in displayedDepartmentsList"
+            :key="dept"
+            class="flex items-center gap-2 p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer select-none transition"
+          >
+            <Checkbox
+              v-model="selectedDepartments"
+              :value="dept"
+              @change="onDepartmentFilterChange"
+            />
+            <span class="text-xs text-slate-800 dark:text-slate-200 font-medium">{{ dept }}</span>
+          </label>
+          <div
+            v-if="displayedDepartmentsList.length === 0"
+            class="text-slate-400 dark:text-slate-500 text-center py-3 text-xs italic"
+          >
+            Департаментов не найдено
           </div>
         </div>
       </div>
@@ -1386,6 +1558,7 @@ const hasActiveFiltersOrSort = computed(() => {
     selectedCity.value ||
     selectedCities.value.length > 0 ||
     selectedDepartment.value ||
+    selectedDepartments.value.length > 0 ||
     (selectedStatus.value !== null && selectedStatus.value !== undefined && selectedStatus.value !== '') ||
     selectedIts.value ||
     selectedLicenceType.value ||
@@ -1446,6 +1619,25 @@ const displayedCitiesList = computed(() => {
   return all.filter(c => c && matchesSmartSearch(c, q))
 })
 
+const isAllCitiesSelected = computed(() => {
+  return displayedCitiesList.value.length > 0 && displayedCitiesList.value.every(c => selectedCities.value.includes(c))
+})
+
+const isCitiesIndeterminate = computed(() => {
+  const count = displayedCitiesList.value.filter(c => selectedCities.value.includes(c)).length
+  return count > 0 && count < displayedCitiesList.value.length
+})
+
+const toggleSelectAllCities = () => {
+  if (isAllCitiesSelected.value) {
+    selectedCities.value = selectedCities.value.filter(c => !displayedCitiesList.value.includes(c))
+  } else {
+    const set = new Set([...selectedCities.value, ...displayedCitiesList.value])
+    selectedCities.value = Array.from(set)
+  }
+  onCityFilterChange()
+}
+
 const toggleCityPopover = (event) => {
   cityPopover.value?.toggle(event)
 }
@@ -1474,6 +1666,25 @@ const displayedVersionsList = computed(() => {
   return allVersions.filter(v => matchesSmartSearch(v, q))
 })
 
+const isAllVersionsSelected = computed(() => {
+  return displayedVersionsList.value.length > 0 && displayedVersionsList.value.every(v => selectedVersions.value.includes(v))
+})
+
+const isVersionsIndeterminate = computed(() => {
+  const count = displayedVersionsList.value.filter(v => selectedVersions.value.includes(v)).length
+  return count > 0 && count < displayedVersionsList.value.length
+})
+
+const toggleSelectAllVersions = () => {
+  if (isAllVersionsSelected.value) {
+    selectedVersions.value = selectedVersions.value.filter(v => !displayedVersionsList.value.includes(v))
+  } else {
+    const set = new Set([...selectedVersions.value, ...displayedVersionsList.value])
+    selectedVersions.value = Array.from(set)
+  }
+  onVersionFilterChange()
+}
+
 const toggleVersionPopover = (event) => {
   versionPopover.value?.toggle(event)
 }
@@ -1500,6 +1711,24 @@ const licenseStatusOptions = [
   { value: 'expired', label: 'Просроченная', desc: 'Истекла', dotClass: 'bg-amber-500' },
   { value: 'not_requested', label: 'Не запрошенная', desc: 'Нет данных', dotClass: 'bg-slate-400' },
 ]
+
+const isAllLicenseStatusesSelected = computed(() => {
+  return licenseStatusOptions.length > 0 && licenseStatusOptions.every(st => selectedLicenseStatuses.value.includes(st.value))
+})
+
+const isLicenseStatusesIndeterminate = computed(() => {
+  const count = selectedLicenseStatuses.value.length
+  return count > 0 && count < licenseStatusOptions.length
+})
+
+const toggleSelectAllLicenseStatuses = () => {
+  if (isAllLicenseStatusesSelected.value) {
+    selectedLicenseStatuses.value = []
+  } else {
+    selectedLicenseStatuses.value = licenseStatusOptions.map(st => st.value)
+  }
+  onLicenseStatusFilterChange()
+}
 
 const toggleLicenseStatusPopover = (event) => {
   licenseStatusPopover.value?.toggle(event)
@@ -1534,6 +1763,25 @@ const displayedLicenceTypesList = computed(() => {
   return all.filter(lt => lt && matchesSmartSearch(lt, q))
 })
 
+const isAllLicenceTypesSelected = computed(() => {
+  return displayedLicenceTypesList.value.length > 0 && displayedLicenceTypesList.value.every(lt => selectedLicenceTypes.value.includes(lt))
+})
+
+const isLicenceTypesIndeterminate = computed(() => {
+  const count = displayedLicenceTypesList.value.filter(lt => selectedLicenceTypes.value.includes(lt)).length
+  return count > 0 && count < displayedLicenceTypesList.value.length
+})
+
+const toggleSelectAllLicenceTypes = () => {
+  if (isAllLicenceTypesSelected.value) {
+    selectedLicenceTypes.value = selectedLicenceTypes.value.filter(lt => !displayedLicenceTypesList.value.includes(lt))
+  } else {
+    const set = new Set([...selectedLicenceTypes.value, ...displayedLicenceTypesList.value])
+    selectedLicenceTypes.value = Array.from(set)
+  }
+  onLicenceTypeFilterChange()
+}
+
 const toggleLicenceTypePopover = (event) => {
   licenceTypePopover.value?.toggle(event)
 }
@@ -1546,6 +1794,53 @@ const onLicenceTypeFilterChange = () => {
 const clearLicenceTypeFilter = () => {
   selectedLicenceTypes.value = []
   licenceTypeSearchQuery.value = ''
+  currentPage.value = 1
+  loadCompanies()
+}
+
+// Column header filters: department
+const departmentPopover = ref(null)
+const departmentSearchQuery = ref('')
+const selectedDepartments = ref([])
+
+const displayedDepartmentsList = computed(() => {
+  const all = filterOptions.value?.departments || ['Запад', 'Алматы', 'Шымкент', 'Астана', 'Караганды']
+  const q = departmentSearchQuery.value.trim()
+  if (!q) return all
+  return all.filter(d => d && matchesSmartSearch(d, q))
+})
+
+const isAllDepartmentsSelected = computed(() => {
+  return displayedDepartmentsList.value.length > 0 && displayedDepartmentsList.value.every(d => selectedDepartments.value.includes(d))
+})
+
+const isDepartmentsIndeterminate = computed(() => {
+  const count = displayedDepartmentsList.value.filter(d => selectedDepartments.value.includes(d)).length
+  return count > 0 && count < displayedDepartmentsList.value.length
+})
+
+const toggleSelectAllDepartments = () => {
+  if (isAllDepartmentsSelected.value) {
+    selectedDepartments.value = selectedDepartments.value.filter(d => !displayedDepartmentsList.value.includes(d))
+  } else {
+    const set = new Set([...selectedDepartments.value, ...displayedDepartmentsList.value])
+    selectedDepartments.value = Array.from(set)
+  }
+  onDepartmentFilterChange()
+}
+
+const toggleDepartmentPopover = (event) => {
+  departmentPopover.value?.toggle(event)
+}
+
+const onDepartmentFilterChange = () => {
+  currentPage.value = 1
+  loadCompanies()
+}
+
+const clearDepartmentFilter = () => {
+  selectedDepartments.value = []
+  departmentSearchQuery.value = ''
   currentPage.value = 1
   loadCompanies()
 }
@@ -1899,6 +2194,8 @@ const resetAllFiltersAndSorting = () => {
   selectedOrdering.value = 'chain_smart'
   selectedCities.value = []
   citySearchQuery.value = ''
+  selectedDepartments.value = []
+  departmentSearchQuery.value = ''
   selectedVersions.value = []
   versionSearchQuery.value = ''
   selectedLicenceTypes.value = []
@@ -1996,7 +2293,13 @@ const loadCompanies = async () => {
     if (selectedStatus.value !== null && selectedStatus.value !== undefined && selectedStatus.value !== '') {
       params.status = selectedStatus.value
     }
-    if (selectedDepartment.value) params.department = selectedDepartment.value
+    const allDepts = [...selectedDepartments.value]
+    if (selectedDepartment.value && !allDepts.includes(selectedDepartment.value)) {
+      allDepts.push(selectedDepartment.value)
+    }
+    if (allDepts.length > 0) {
+      params.department = allDepts.join(',')
+    }
     if (selectedIts.value) params.its = selectedIts.value
 
     const allLicTypes = [...selectedLicenceTypes.value]
