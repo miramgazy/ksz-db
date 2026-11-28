@@ -225,7 +225,7 @@
       <div v-if="!isEditing" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
         <!-- Deactivation Info Banner (when company is inactive) -->
         <div
-          v-if="!company.status"
+          v-if="company && !company.status"
           class="col-span-1 md:col-span-2 p-3.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/40 text-xs flex flex-col gap-1.5 shadow-2xs"
         >
           <div class="flex items-center justify-between text-rose-800 dark:text-rose-300 font-bold uppercase tracking-wide">
@@ -233,11 +233,11 @@
               <i class="pi pi-exclamation-triangle text-rose-600 text-sm"></i>
               Заведение деактивировано
             </span>
-            <span v-if="company.deactivation_date" class="font-mono text-xs normal-case text-rose-700 dark:text-rose-400">
+            <span v-if="company?.deactivation_date" class="font-mono text-xs normal-case text-rose-700 dark:text-rose-400">
               Дата деактивации: <strong>{{ formatDate(company.deactivation_date) }}</strong>
             </span>
           </div>
-          <div v-if="company.deactivation_comment" class="text-rose-900 dark:text-rose-200 mt-1 bg-white/70 dark:bg-slate-900/60 p-2 rounded border border-rose-200/60 dark:border-rose-900/40">
+          <div v-if="company?.deactivation_comment" class="text-rose-900 dark:text-rose-200 mt-1 bg-white/70 dark:bg-slate-900/60 p-2 rounded border border-rose-200/60 dark:border-rose-900/40">
             <span class="font-semibold text-rose-950 dark:text-rose-300">Комментарий: </span>
             <span class="whitespace-pre-wrap">{{ company.deactivation_comment }}</span>
           </div>
@@ -1321,12 +1321,6 @@ watch(() => props.modelValue, async (val) => {
 })
 watch(visible, (val) => emit('update:modelValue', val))
 
-watch(() => editForm.value?.status, (newStatus) => {
-  if (editForm.value && !newStatus && !editForm.value.deactivation_date) {
-    editForm.value.deactivation_date = new Date().toISOString().slice(0, 10)
-  }
-})
-
 const loading = ref(false)
 const company = ref(null)
 const isEditing = ref(false)
@@ -1389,6 +1383,12 @@ const nodeTypeOptions = [
 ]
 
 const editForm = ref({})
+
+watch(() => editForm.value?.status, (newStatus) => {
+  if (editForm.value && !newStatus && !editForm.value.deactivation_date) {
+    editForm.value.deactivation_date = new Date().toISOString().slice(0, 10)
+  }
+})
 
 const loadCities = async () => {
   try {
