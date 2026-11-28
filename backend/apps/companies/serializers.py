@@ -193,7 +193,7 @@ class CompanyListSerializer(CompanyWebkassaMixin, serializers.ModelSerializer):
             'branches_count', 'place_name', 'company_name', 'bin', 'cabinet_name',
             'crm_id', 'uid', 'system_admin_name', 'system_admin_password',
             'business_type', 'licence_type', 'iiko_version',
-            'server_name', 'port_number', 'city', 'department', 'status',
+            'server_name', 'port_number', 'city', 'department', 'status', 'deactivation_date', 'deactivation_comment',
             'iiko_rosta', 'sort_number', 'no_ip', 'helpdesk_its', 'its_expires_at', 'its_days_remaining', 'its_cost', 'iiko_web_address',
             'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers',
             'license_data', 'license_updated_at', 'last_license_error',
@@ -268,7 +268,7 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
             'server_name', 'port_number', 'image_link', 'no_ip',
             'iiko_rosta', 'sort_number', 'helpdesk_its', 'its_expires_at', 'its_days_remaining', 'its_cost', 'city', 'department',
             'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers',
-            'status', 'iiko_web_address', 'license_data', 'license_updated_at', 'last_license_error', 'anydesk_stations', 'company_services',
+            'status', 'deactivation_date', 'deactivation_comment', 'iiko_web_address', 'license_data', 'license_updated_at', 'last_license_error', 'anydesk_stations', 'company_services',
             'distribution_link', 'created_at', 'updated_at', 'updated_by_name'
         )
         read_only_fields = ('its_cost', 'its_days_remaining', 'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers')

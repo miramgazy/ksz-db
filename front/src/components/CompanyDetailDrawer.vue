@@ -25,7 +25,9 @@
               <Tag
                 :value="company?.status ? 'Активный' : 'Неактивный'"
                 :severity="company?.status ? 'success' : 'danger'"
-                class="!text-[11px]"
+                :title="getStatusTooltip(company)"
+                :icon="!company?.status ? 'pi pi-info-circle' : undefined"
+                class="!text-[11px] cursor-help"
               />
               <!-- System Badge: iiko / Rosta -->
               <Tag
@@ -221,6 +223,26 @@
 
       <!-- View Mode: Credentials & Properties with 1-Click Copy -->
       <div v-if="!isEditing" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+        <!-- Deactivation Info Banner (when company is inactive) -->
+        <div
+          v-if="!company.status"
+          class="col-span-1 md:col-span-2 p-3.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/40 text-xs flex flex-col gap-1.5 shadow-2xs"
+        >
+          <div class="flex items-center justify-between text-rose-800 dark:text-rose-300 font-bold uppercase tracking-wide">
+            <span class="flex items-center gap-1.5">
+              <i class="pi pi-exclamation-triangle text-rose-600 text-sm"></i>
+              Заведение деактивировано
+            </span>
+            <span v-if="company.deactivation_date" class="font-mono text-xs normal-case text-rose-700 dark:text-rose-400">
+              Дата деактивации: <strong>{{ formatDate(company.deactivation_date) }}</strong>
+            </span>
+          </div>
+          <div v-if="company.deactivation_comment" class="text-rose-900 dark:text-rose-200 mt-1 bg-white/70 dark:bg-slate-900/60 p-2 rounded border border-rose-200/60 dark:border-rose-900/40">
+            <span class="font-semibold text-rose-950 dark:text-rose-300">Комментарий: </span>
+            <span class="whitespace-pre-wrap">{{ company.deactivation_comment }}</span>
+          </div>
+        </div>
+
         <div class="p-3 bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg">
           <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">Сервер / IP:</div>
           <div class="mt-0.5">
@@ -720,11 +742,43 @@
         </div>
 
         <!-- Status Checkbox: Активный / Неактивный -->
-        <div class="col-span-1 md:col-span-2 flex items-center gap-2 pt-2 border-t border-slate-100">
+        <div class="col-span-1 md:col-span-2 flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <Checkbox v-model="editForm.status" :binary="true" inputId="status_cb" />
-          <label for="status_cb" class="text-sm font-semibold text-slate-800 cursor-pointer">
-            Активное заведение (статус: <span :class="editForm.status ? 'text-emerald-600' : 'text-rose-600'">{{ editForm.status ? 'Активный' : 'Неактивный' }}</span>)
+          <label for="status_cb" class="text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+            Активное заведение (статус: <span :class="editForm.status ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-rose-600 dark:text-rose-400 font-bold'">{{ editForm.status ? 'Активный' : 'Неактивный' }}</span>)
           </label>
+        </div>
+
+        <!-- Deactivation Details (appears when status is unchecked/inactive) -->
+        <div
+          v-if="!editForm.status"
+          class="col-span-1 md:col-span-2 flex flex-col gap-2.5 p-3 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 transition-all"
+        >
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5 uppercase">
+              <i class="pi pi-exclamation-circle text-rose-600 text-sm"></i>
+              Деактивация заведения
+            </span>
+            <div class="flex items-center gap-2">
+              <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Дата деактивации:</label>
+              <input
+                type="date"
+                v-model="editForm.deactivation_date"
+                class="px-2 py-1 text-xs border border-rose-300 dark:border-rose-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono focus:outline-hidden focus:ring-1 focus:ring-rose-500"
+              />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Комментарий / причина деактивации:
+            </label>
+            <textarea
+              v-model="editForm.deactivation_comment"
+              rows="2"
+              placeholder="Укажите причину деактивации заведения (закрытие, переход на другую систему, расторжение договора и т.д.)..."
+              class="w-full text-xs p-2 border border-rose-300 dark:border-rose-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:ring-1 focus:ring-rose-500"
+            ></textarea>
+          </div>
         </div>
 
         <!-- ITS Checkbox and Expiration Date -->
@@ -1145,6 +1199,7 @@ import {
   getExpirationIcon,
   getExpirationDrawerBg,
   formatDaysRemaining,
+  getStatusTooltip,
   getLicenseSeverity,
   getLicenseTooltip,
   getEffectiveLicenseInfo,
@@ -1250,6 +1305,8 @@ watch(() => props.modelValue, async (val) => {
         iiko_version: '',
         iiko_web_address: '',
         status: true,
+        deactivation_comment: '',
+        deactivation_date: null,
         is_its: false,
         software_type: 'IIKO',
         node_type: 'RMS',
@@ -1263,6 +1320,12 @@ watch(() => props.modelValue, async (val) => {
   }
 })
 watch(visible, (val) => emit('update:modelValue', val))
+
+watch(() => editForm.value?.status, (newStatus) => {
+  if (editForm.value && !newStatus && !editForm.value.deactivation_date) {
+    editForm.value.deactivation_date = new Date().toISOString().slice(0, 10)
+  }
+})
 
 const loading = ref(false)
 const company = ref(null)
@@ -1469,6 +1532,8 @@ const startCopy = async () => {
     iiko_version: orig.iiko_version || '',
     sort_number: orig.sort_number || 0,
     status: orig.status !== undefined ? orig.status : true,
+    deactivation_comment: '',
+    deactivation_date: null,
 
     // ПОЛЯ, КОТОРЫЕ ОБЯЗАТЕЛЬНО ДОЛЖНЫ БЫТЬ ЧИСТЫМИ:
     uid: '',
@@ -1490,6 +1555,8 @@ const startEdit = async () => {
   isCopyMode.value = false
   editForm.value = {
     ...company.value,
+    deactivation_comment: company.value.deactivation_comment || '',
+    deactivation_date: company.value.deactivation_date || (company.value.status ? null : new Date().toISOString().slice(0, 10)),
     department: company.value.department || 'Запад',
     cabinet_name: company.value.cabinet_name || '',
     is_its: company.value.helpdesk_its === 'Да',
@@ -1544,6 +1611,8 @@ const saveEdit = async () => {
       cabinet_name: editForm.value.cabinet_name || '',
       helpdesk_its: editForm.value.is_its ? 'Да' : 'Нет',
       its_expires_at: editForm.value.is_its ? (editForm.value.its_expires_at || '2026-12-31') : null,
+      deactivation_comment: !editForm.value.status ? (editForm.value.deactivation_comment || '') : '',
+      deactivation_date: !editForm.value.status ? (editForm.value.deactivation_date || new Date().toISOString().slice(0, 10)) : null,
     }
     let res
     if (company.value?.id && !isCopyMode.value) {

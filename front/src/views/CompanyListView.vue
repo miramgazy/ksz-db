@@ -792,11 +792,14 @@
           <!-- Status: Активный / Неактивный (No ИСТИНА/ЛОЖЬ) -->
           <Column field="status" header="Статус" :sortable="true" style="min-width: 95px">
             <template #body="{ data }">
-              <Tag
-                :value="data.status ? 'Активный' : 'Неактивный'"
-                :severity="data.status ? 'success' : 'danger'"
-                class="!text-[11px] !px-2 !py-0.5 font-medium"
-              />
+              <div :title="getStatusTooltip(data)" class="inline-block">
+                <Tag
+                  :value="data.status ? 'Активный' : 'Неактивный'"
+                  :severity="data.status ? 'success' : 'danger'"
+                  :icon="!data.status ? 'pi pi-info-circle' : undefined"
+                  class="!text-[11px] !px-2 !py-0.5 font-medium cursor-help"
+                />
+              </div>
             </template>
           </Column>
         </DataTable>
@@ -1422,6 +1425,7 @@ import {
   getWebkassaTooltip,
   formatDaysRemaining,
   formatDate,
+  getStatusTooltip,
   getLicenseIconClass,
   getLicenseTooltip,
   getLicenseStatus,

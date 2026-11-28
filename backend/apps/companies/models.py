@@ -111,6 +111,8 @@ class Company(models.Model):
     city = models.CharField(max_length=100, blank=True, db_index=True, verbose_name='Город')
     department = models.CharField(max_length=100, default='Запад', blank=True, db_index=True, verbose_name='Департамент')
     status = models.BooleanField(default=True, db_index=True, verbose_name='Активен')
+    deactivation_date = models.DateField(null=True, blank=True, db_index=True, verbose_name='Дата деактивации')
+    deactivation_comment = models.TextField(blank=True, default='', verbose_name='Причина/комментарий деактивации')
     iiko_web_address = models.TextField(blank=True, verbose_name='Адрес iikoWeb')
     license_data = models.JSONField(default=dict, blank=True, verbose_name='Информация о лицензиях')
     license_updated_at = models.DateTimeField(null=True, blank=True, verbose_name='Дата обновления лицензии')
@@ -146,9 +148,17 @@ class Company(models.Model):
             self.helpdesk_its = 'Нет'
             self.its_expires_at = None
             self.its_cost = 0
+            if not self.deactivation_date:
+                from django.utils import timezone
+                self.deactivation_date = timezone.now().date()
             if 'update_fields' in kwargs and kwargs['update_fields'] is not None:
-                kwargs['update_fields'] = list(set(kwargs['update_fields']) | {'helpdesk_its', 'its_expires_at', 'its_cost'})
+                kwargs['update_fields'] = list(set(kwargs['update_fields']) | {'helpdesk_its', 'its_expires_at', 'its_cost', 'deactivation_date', 'deactivation_comment'})
         else:
+            if self.deactivation_date is not None or self.deactivation_comment:
+                self.deactivation_date = None
+                self.deactivation_comment = ''
+                if 'update_fields' in kwargs and kwargs['update_fields'] is not None:
+                    kwargs['update_fields'] = list(set(kwargs['update_fields']) | {'deactivation_date', 'deactivation_comment'})
             if self.its_cost is None:
                 self.its_cost = 0
                 if 'update_fields' in kwargs and kwargs['update_fields'] is not None:

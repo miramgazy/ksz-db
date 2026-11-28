@@ -396,3 +396,12 @@ export const getWebkassaTooltip = (data) => {
   }
   return title
 }
+
+export const getStatusTooltip = (data) => {
+  if (!data) return ''
+  if (data.status) return 'Статус: Активный'
+  const dateStr = data.deactivation_date ? formatDate(data.deactivation_date) : 'Не указана'
+  const commentStr = data.deactivation_comment ? data.deactivation_comment : 'Не указан'
+  return `Дата деактивации: ${dateStr}\nКомментарий: ${commentStr}`
+}
+
