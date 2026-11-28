@@ -652,7 +652,15 @@
             editable
             filter
             class="w-full text-xs"
+            @change="onDepartmentChange"
           />
+          <div v-if="isChain && editForm.department && editForm.department !== company?.department" class="mt-1.5 flex items-center gap-2 p-2 rounded-md bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800">
+            <Checkbox v-model="applyDepartmentToBranches" :binary="true" inputId="apply_dept_branches" />
+            <label for="apply_dept_branches" class="text-xs font-semibold text-teal-800 dark:text-teal-200 cursor-pointer flex items-center gap-1.5">
+              <i class="pi pi-compass text-teal-600"></i>
+              Применить департамент «{{ editForm.department }}» ко всем входящим точкам сети ({{ branchesCount }} шт.)
+            </label>
+          </div>
         </div>
 
         <div>
@@ -743,7 +751,7 @@
 
         <!-- Status Checkbox: Активный / Неактивный -->
         <div class="col-span-1 md:col-span-2 flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <Checkbox v-model="editForm.status" :binary="true" inputId="status_cb" />
+          <Checkbox v-model="editForm.status" :binary="true" inputId="status_cb" @change="onStatusChange" />
           <label for="status_cb" class="text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
             Активное заведение (статус: <span :class="editForm.status ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-rose-600 dark:text-rose-400 font-bold'">{{ editForm.status ? 'Активный' : 'Неактивный' }}</span>)
           </label>
@@ -768,6 +776,16 @@
               />
             </div>
           </div>
+
+          <!-- If this is a CHAIN, option to cascade deactivation to all branch points -->
+          <div v-if="isChain" class="flex items-center gap-2 p-2 bg-rose-100/70 dark:bg-rose-900/40 rounded-md border border-rose-300 dark:border-rose-800">
+            <Checkbox v-model="applyDeactivationToBranches" :binary="true" inputId="apply_deact_branches" />
+            <label for="apply_deact_branches" class="text-xs font-bold text-rose-800 dark:text-rose-200 cursor-pointer flex items-center gap-1.5">
+              <i class="pi pi-exclamation-triangle text-rose-600"></i>
+              Деактивировать чейн вместе со всеми точками ({{ branchesCount }} шт.)
+            </label>
+          </div>
+
           <div>
             <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Комментарий / причина деактивации:
@@ -1157,6 +1175,57 @@
       @refresh="handleLaunchLicense"
       @reload="handleLicenseReloadFromDb"
     />
+
+    <!-- Chain Cascade Action Confirmation Dialog -->
+    <Dialog
+      v-model:visible="showCascadeConfirmDialog"
+      modal
+      :header="cascadeConfirmData.header"
+      :style="{ width: '520px', maxWidth: '95vw' }"
+      :closable="true"
+      :dismissableMask="false"
+      @hide="onCascadeHide"
+    >
+      <div class="flex items-start gap-3 py-2">
+        <div :class="['w-10 h-10 rounded-full flex items-center justify-center shrink-0 mt-0.5', cascadeConfirmData.iconBg]">
+          <i :class="['text-xl', cascadeConfirmData.icon, cascadeConfirmData.iconColor]"></i>
+        </div>
+        <div class="flex flex-col gap-2 text-sm text-slate-700 dark:text-slate-200 flex-1">
+          <p class="font-semibold text-base text-slate-900 dark:text-slate-100 leading-snug">
+            {{ cascadeConfirmData.question }}
+          </p>
+          <div class="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">
+            {{ cascadeConfirmData.subtext }}
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-between gap-2 w-full pt-2">
+          <Button
+            label="Отмена"
+            severity="secondary"
+            text
+            size="small"
+            @click="onCascadeCancel"
+          />
+          <div class="flex items-center gap-2">
+            <Button
+              :label="cascadeConfirmData.rejectLabel || 'Нет, только чейн'"
+              severity="secondary"
+              outlined
+              size="small"
+              @click="onCascadeReject"
+            />
+            <Button
+              :label="cascadeConfirmData.acceptLabel || 'Да, со всеми точками'"
+              :severity="cascadeConfirmData.acceptSeverity || 'primary'"
+              size="small"
+              @click="onCascadeAccept"
+            />
+          </div>
+        </div>
+      </template>
+    </Dialog>
   </Drawer>
 </template>
 
@@ -1271,6 +1340,10 @@ watch(() => props.modelValue, async (val) => {
   visible.value = val
   if (val) {
     isCopyMode.value = false
+    applyDeactivationToBranches.value = false
+    applyDepartmentToBranches.value = false
+    deactivationPromptAnswered.value = false
+    departmentPromptAnswered.value = false
     if (props.companyId) {
       await loadCompany(props.companyId)
     } else {
@@ -1389,6 +1462,163 @@ watch(() => editForm.value?.status, (newStatus) => {
     editForm.value.deactivation_date = new Date().toISOString().slice(0, 10)
   }
 })
+
+const isChain = computed(() => {
+  return (company.value?.node_type === 'CHAIN' || editForm.value?.node_type === 'CHAIN') && !isCopyMode.value && !!company.value?.id
+})
+const branchesCount = computed(() => company.value?.branches_count || 0)
+const applyDeactivationToBranches = ref(false)
+const applyDepartmentToBranches = ref(false)
+const deactivationPromptAnswered = ref(false)
+const departmentPromptAnswered = ref(false)
+
+const showCascadeConfirmDialog = ref(false)
+const cascadeConfirmData = ref({
+  header: '',
+  question: '',
+  subtext: '',
+  icon: 'pi pi-exclamation-triangle',
+  iconColor: 'text-rose-600 dark:text-rose-400',
+  iconBg: 'bg-rose-100 dark:bg-rose-950/60',
+  acceptLabel: 'Да, со всеми точками',
+  acceptSeverity: 'danger',
+  rejectLabel: 'Нет, только чейн',
+})
+let cascadeResolver = null
+
+const askCascadeConfirm = (options) => {
+  return new Promise((resolve) => {
+    cascadeConfirmData.value = {
+      header: options.header || 'Подтверждение действия',
+      question: options.question || '',
+      subtext: options.subtext || '',
+      icon: options.icon || 'pi pi-exclamation-triangle',
+      iconColor: options.iconColor || 'text-rose-600 dark:text-rose-400',
+      iconBg: options.iconBg || 'bg-rose-100 dark:bg-rose-950/60',
+      acceptLabel: options.acceptLabel || 'Да, со всеми точками',
+      acceptSeverity: options.acceptSeverity || 'primary',
+      rejectLabel: options.rejectLabel || 'Нет, только чейн',
+    }
+    cascadeResolver = resolve
+    showCascadeConfirmDialog.value = true
+  })
+}
+
+const onCascadeAccept = () => {
+  if (cascadeResolver) {
+    const fn = cascadeResolver
+    cascadeResolver = null
+    fn(true)
+  }
+  showCascadeConfirmDialog.value = false
+}
+
+const onCascadeReject = () => {
+  if (cascadeResolver) {
+    const fn = cascadeResolver
+    cascadeResolver = null
+    fn(false)
+  }
+  showCascadeConfirmDialog.value = false
+}
+
+const onCascadeCancel = () => {
+  if (cascadeResolver) {
+    const fn = cascadeResolver
+    cascadeResolver = null
+    fn(null)
+  }
+  showCascadeConfirmDialog.value = false
+}
+
+const onCascadeHide = () => {
+  if (cascadeResolver) {
+    const fn = cascadeResolver
+    cascadeResolver = null
+    fn(null)
+  }
+}
+
+const promptChainDeactivation = async () => {
+  const count = branchesCount.value
+  const res = await askCascadeConfirm({
+    header: 'Подтверждение деактивации чейна',
+    question: 'Вы хотите деактивировать чейн вместе со всеми точками?',
+    subtext: count > 0 
+      ? `В данный чейн входит ${count} заведений (точек). При выборе «Да, со всеми точками» все входящие точки будут деактивированы, а их статус ИТС сброшен.`
+      : 'Все входящие в данный чейн заведения (точки) будут деактивированы, а их статус ИТС сброшен.',
+    icon: 'pi pi-exclamation-triangle',
+    iconColor: 'text-rose-600 dark:text-rose-400',
+    iconBg: 'bg-rose-100 dark:bg-rose-950/60',
+    acceptLabel: 'Да, со всеми точками',
+    acceptSeverity: 'danger',
+    rejectLabel: 'Нет, только чейн',
+  })
+  if (res === true) {
+    applyDeactivationToBranches.value = true
+    deactivationPromptAnswered.value = true
+    return true
+  } else if (res === false) {
+    applyDeactivationToBranches.value = false
+    deactivationPromptAnswered.value = true
+    return false
+  } else {
+    return null
+  }
+}
+
+const promptChainDepartment = async () => {
+  const count = branchesCount.value
+  const newDept = editForm.value.department
+  const res = await askCascadeConfirm({
+    header: 'Смена департамента сети',
+    question: 'Вы хотите изменить департамент для чейна вместе со всеми точками?',
+    subtext: count > 0 
+      ? `В данный чейн входит ${count} заведений (точек). Новый департамент «${newDept}» будет установлен для чейна и для всех входящих точек.`
+      : `Новый департамент «${newDept}» будет установлен для чейна и для всех входящих точек.`,
+    icon: 'pi pi-compass',
+    iconColor: 'text-teal-600 dark:text-teal-400',
+    iconBg: 'bg-teal-100 dark:bg-teal-950/60',
+    acceptLabel: 'Да, со всеми точками',
+    acceptSeverity: 'primary',
+    rejectLabel: 'Нет, только чейн',
+  })
+  if (res === true) {
+    applyDepartmentToBranches.value = true
+    departmentPromptAnswered.value = true
+    return true
+  } else if (res === false) {
+    applyDepartmentToBranches.value = false
+    departmentPromptAnswered.value = true
+    return false
+  } else {
+    return null
+  }
+}
+
+const onStatusChange = async () => {
+  if (isChain.value && !editForm.value.status) {
+    const res = await promptChainDeactivation()
+    if (res === null) {
+      editForm.value.status = true
+    }
+  } else {
+    applyDeactivationToBranches.value = false
+    deactivationPromptAnswered.value = false
+  }
+}
+
+const onDepartmentChange = async () => {
+  if (isChain.value && editForm.value.department && editForm.value.department !== company.value?.department) {
+    const res = await promptChainDepartment()
+    if (res === null) {
+      editForm.value.department = company.value?.department || 'Запад'
+    }
+  } else {
+    applyDepartmentToBranches.value = false
+    departmentPromptAnswered.value = false
+  }
+}
 
 const loadCities = async () => {
   try {
@@ -1553,6 +1783,10 @@ const startCopy = async () => {
 const startEdit = async () => {
   await loadAllOptions()
   isCopyMode.value = false
+  applyDeactivationToBranches.value = false
+  applyDepartmentToBranches.value = false
+  deactivationPromptAnswered.value = false
+  departmentPromptAnswered.value = false
   editForm.value = {
     ...company.value,
     deactivation_comment: company.value.deactivation_comment || '',
@@ -1584,6 +1818,19 @@ const saveEdit = async () => {
     toast.add({ severity: 'warn', summary: 'Внимание', detail: 'Укажите название заведения', life: 3000 })
     return
   }
+
+  // If chain status changed to deactivated and prompt was not answered, prompt now
+  if (isChain.value && !editForm.value.status && !deactivationPromptAnswered.value) {
+    const res = await promptChainDeactivation()
+    if (res === null) return
+  }
+
+  // If chain department changed and prompt was not answered, prompt now
+  if (isChain.value && editForm.value.department && editForm.value.department !== company.value?.department && !departmentPromptAnswered.value) {
+    const res = await promptChainDepartment()
+    if (res === null) return
+  }
+
   saving.value = true
   try {
     const {
@@ -1613,11 +1860,19 @@ const saveEdit = async () => {
       its_expires_at: editForm.value.is_its ? (editForm.value.its_expires_at || '2026-12-31') : null,
       deactivation_comment: !editForm.value.status ? (editForm.value.deactivation_comment || '') : '',
       deactivation_date: !editForm.value.status ? (editForm.value.deactivation_date || new Date().toISOString().slice(0, 10)) : null,
+      apply_deactivation_to_branches: isChain.value && !editForm.value.status ? applyDeactivationToBranches.value : false,
+      apply_department_to_branches: isChain.value && editForm.value.department !== company.value?.department ? applyDepartmentToBranches.value : false,
     }
     let res
     if (company.value?.id && !isCopyMode.value) {
       res = await companiesApi.updateCompany(company.value.id, payload)
-      toast.add({ severity: 'success', summary: 'Успешно', detail: 'Данные заведения сохранены', life: 2500 })
+      let successDetail = 'Данные заведения сохранены'
+      if (payload.apply_deactivation_to_branches) {
+        successDetail = `Чейн и все входящие точки (${branchesCount.value} шт.) успешно деактивированы`
+      } else if (payload.apply_department_to_branches) {
+        successDetail = `Департамент «${payload.department}» успешно применен к чейну и всем входящим точкам (${branchesCount.value} шт.)`
+      }
+      toast.add({ severity: 'success', summary: 'Успешно', detail: successDetail, life: 3000 })
     } else {
       res = await companiesApi.createCompany(payload)
       toast.add({

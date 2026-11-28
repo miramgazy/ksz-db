@@ -253,6 +253,8 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
     def to_internal_value(self, data):
         data = data.copy() if hasattr(data, 'copy') else dict(data)
         data.pop('its_cost', None)
+        self.apply_deactivation_to_branches = data.pop('apply_deactivation_to_branches', False)
+        self.apply_department_to_branches = data.pop('apply_department_to_branches', False)
         return super().to_internal_value(data)
 
     def get_branches_count(self, obj):
@@ -333,6 +335,13 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
 
     def update(self, instance, validated_data):
         password = validated_data.pop('system_admin_password', None)
+        apply_deact = getattr(self, 'apply_deactivation_to_branches', False)
+        apply_dept = getattr(self, 'apply_department_to_branches', False)
+        if isinstance(apply_deact, str):
+            apply_deact = apply_deact.lower() in ('true', '1', 'yes')
+        if isinstance(apply_dept, str):
+            apply_dept = apply_dept.lower() in ('true', '1', 'yes')
+
         if validated_data.get('node_type') == Company.NodeType.CHAIN:
             validated_data['parent_chain'] = None
 
@@ -340,6 +349,26 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
         if password is not None:
             company.set_password(password)
             company.save(update_fields=['system_admin_password_enc'])
+
+        # Cascade operations to all branches if this company is a CHAIN
+        if company.node_type == Company.NodeType.CHAIN:
+            from django.utils import timezone
+            # 1. Cascade deactivation to all branches
+            if not company.status and apply_deact:
+                deact_date = company.deactivation_date or timezone.now().date()
+                deact_comment = company.deactivation_comment or ''
+                company.branches.all().update(
+                    status=False,
+                    deactivation_date=deact_date,
+                    deactivation_comment=deact_comment,
+                    helpdesk_its='Нет',
+                    its_expires_at=None,
+                    its_cost=0
+                )
+
+            # 2. Cascade department change to all branches
+            if apply_dept and company.department:
+                company.branches.all().update(department=company.department)
 
         # Ensure city, business_type, licence_type, department exist in directory tables
         if company.city:
