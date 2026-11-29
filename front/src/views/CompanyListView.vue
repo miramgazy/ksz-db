@@ -73,16 +73,6 @@
               :class="themeStore.isDark ? '!text-slate-200 !border-slate-700 hover:!bg-slate-800' : '!text-slate-600 !border-slate-300 hover:!bg-slate-100'"
               @click="handleRefresh"
             />
-            <Button
-              :icon="themeStore.isDark ? 'pi pi-sun' : 'pi pi-moon'"
-              severity="secondary"
-              outlined
-              size="small"
-              :title="themeStore.isDark ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'"
-              class="transition-colors cursor-pointer"
-              :class="themeStore.isDark ? '!text-amber-400 !border-slate-700 hover:!bg-slate-800' : '!text-slate-600 !border-slate-300 hover:!bg-slate-100'"
-              @click="themeStore.toggleTheme"
-            />
           </div>
         </div>
 
@@ -140,26 +130,9 @@
             </button>
           </div>
 
-          <!-- Quick Node Type Filter & Quick AnyDesk -->
-          <div class="flex flex-wrap items-center gap-3">
-            <!-- Quick Node Type Filter -->
-            <div class="flex items-center gap-2">
-              <span class="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">Тип заведения:</span>
-              <Select
-                v-model="selectedNodeType"
-                :options="nodeTypeFilterOptions"
-                optionLabel="label"
-                optionValue="value"
-                placeholder="Все типы"
-                showClear
-                class="w-40 text-xs"
-                @change="onFilterChange"
-              />
-            </div>
-
-            <!-- Quick AnyDesk Launch -->
-            <div class="flex items-center gap-1.5 pl-3 border-l border-slate-200 dark:border-slate-700">
-              <span class="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">Быстрый AnyDesk:</span>
+          <!-- Quick AnyDesk Launch -->
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">Быстрый AnyDesk:</span>
               <div class="flex items-center gap-1">
                 <div ref="quickAnydeskContainerRef" class="relative flex items-center">
                   <IconField iconPosition="right">
@@ -297,13 +270,12 @@
                 />
               </div>
             </div>
-          </div>
         </div>
 
-        <!-- Filter Controls Row (7 Columns) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <!-- Filter Controls Row (5 Columns on desktop) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
           <!-- Search input with Reset Filters & Sorting button on the left -->
-          <div class="sm:col-span-2 flex items-center gap-1.5">
+          <div class="sm:col-span-2 md:col-span-2 lg:col-span-2 flex items-center gap-1.5">
             <button
               type="button"
               class="self-stretch w-[34px] shrink-0 rounded-lg flex items-center justify-center border transition-all cursor-pointer"
@@ -352,14 +324,15 @@
             />
           </div>
 
-          <!-- City filter -->
+          <!-- Node Type filter (Сеть / Точка) without label -->
           <div>
             <Select
-              v-model="selectedCity"
-              :options="filterOptions.cities"
-              placeholder="Все города"
+              v-model="selectedNodeType"
+              :options="nodeTypeFilterOptions"
+              optionLabel="label"
+              optionValue="value"
+              placeholder="Тип заведения"
               showClear
-              filter
               class="w-full text-xs"
               @change="onFilterChange"
             />
@@ -374,32 +347,6 @@
               optionValue="value"
               placeholder="Все статусы"
               showClear
-              class="w-full text-xs"
-              @change="onFilterChange"
-            />
-          </div>
-
-          <!-- Department Filter (replaces ITS filter in filter block) -->
-          <div>
-            <Select
-              v-model="selectedDepartment"
-              :options="departmentFilterOptions"
-              placeholder="Департамент (Все)"
-              showClear
-              filter
-              class="w-full text-xs"
-              @change="onFilterChange"
-            />
-          </div>
-
-          <!-- Licence Type Filter (replaces Sort filter) -->
-          <div>
-            <Select
-              v-model="selectedLicenceType"
-              :options="filterOptions.licence_types"
-              placeholder="Тип лицензии"
-              showClear
-              filter
               class="w-full text-xs"
               @change="onFilterChange"
             />
