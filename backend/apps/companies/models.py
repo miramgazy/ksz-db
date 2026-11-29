@@ -505,9 +505,9 @@ class QuickAnydeskHistory(models.Model):
                 obj.company_name = company_name
             obj.save(update_fields=['updated_at', 'company_name'])
 
-        # Buffer limit: maximum 250 records
-        # If total records exceed 250, delete oldest records
-        MAX_RECORDS = 250
+        # Buffer limit: maximum 500 records
+        # If total records exceed 500, delete oldest records
+        MAX_RECORDS = 500
         total = cls.objects.count()
         if total > MAX_RECORDS:
             keep_ids = list(

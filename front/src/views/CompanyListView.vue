@@ -195,51 +195,90 @@
 
                   <!-- Autocomplete / History Suggestions Dropdown -->
                   <div
-                    v-if="showHistoryDropdown && filteredHistory.length > 0"
-                    class="absolute top-full left-0 mt-1 z-50 w-72 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 py-1 overflow-hidden"
+                    v-if="showHistoryDropdown && (filteredHistory.length > 0 || dbStationSuggestions.length > 0)"
+                    class="absolute top-full left-0 mt-1 z-50 w-80 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 py-1 overflow-hidden"
                   >
-                    <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
-                      <span class="flex items-center gap-1">
-                        <i class="pi pi-history text-[10px]"></i>
-                        Недавние AnyDesk
-                      </span>
-                      <span class="text-[9px] font-mono text-slate-400">
-                        {{ filteredHistory.length }} / {{ quickHistoryList.length }}
-                      </span>
-                    </div>
-                    <div class="max-h-60 overflow-y-auto divide-y divide-slate-100/60 dark:divide-slate-700/40">
-                      <div
-                        v-for="(item, idx) in filteredHistory"
-                        :key="item.id || item.anydesk_id"
-                        :class="[
-                          'px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer transition select-none',
-                          highlightedHistoryIndex === idx
-                            ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-blue-200'
-                            : 'hover:bg-slate-50 dark:hover:bg-slate-700/50 text-slate-800 dark:text-slate-200'
-                        ]"
-                        @mousedown.prevent="selectHistoryItem(item)"
-                      >
-                        <div class="flex flex-col min-w-0">
-                          <div class="flex items-center gap-1.5 font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
-                            <i class="pi pi-desktop text-[11px] text-rose-500"></i>
-                            <span>{{ item.anydesk_id }}</span>
+                    <!-- Matched Workstations from Company Database -->
+                    <div v-if="dbStationSuggestions.length > 0">
+                      <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-100 dark:border-emerald-800/60 flex items-center justify-between">
+                        <span class="flex items-center gap-1">
+                          <i class="pi pi-building text-[10px]"></i>
+                          Рабочие места из базы
+                        </span>
+                        <span class="text-[9px] font-mono text-emerald-600 dark:text-emerald-400">
+                          {{ dbStationSuggestions.length }} шт.
+                        </span>
+                      </div>
+                      <div class="divide-y divide-emerald-50 dark:divide-emerald-950/30">
+                        <div
+                          v-for="st in dbStationSuggestions"
+                          :key="`st_${st.id}`"
+                          class="px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer transition select-none hover:bg-emerald-50/70 dark:hover:bg-emerald-950/50 text-slate-800 dark:text-slate-200"
+                          @mousedown.prevent="selectDbStation(st)"
+                        >
+                          <div class="flex flex-col min-w-0">
+                            <div class="flex items-center gap-1.5 font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
+                              <i class="pi pi-desktop text-[11px] text-emerald-600 dark:text-emerald-400"></i>
+                              <span>{{ st.anydesk_id }}</span>
+                              <span v-if="st.any_pass" class="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5" title="Пароль задан">
+                                <i class="pi pi-key text-[9px]"></i>
+                              </span>
+                            </div>
+                            <div class="text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-[210px]">
+                              <span class="font-semibold">{{ st.company_place_name || st.company_name }}</span>
+                              <span v-if="st.description" class="text-slate-400 dark:text-slate-500"> — {{ st.description }}</span>
+                            </div>
                           </div>
-                          <div v-if="item.company_name" class="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[190px]">
-                            {{ item.company_name }}
-                          </div>
+                          <Tag value="В базе" severity="success" class="!text-[9px] !px-1.5 !py-0 shrink-0" />
                         </div>
-                        <div class="flex items-center gap-1 shrink-0">
-                          <span class="text-[9px] text-slate-400 dark:text-slate-500 font-mono">
-                            {{ formatHistoryTime(item.updated_at) }}
-                          </span>
-                          <button
-                            type="button"
-                            class="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
-                            title="Удалить из буфера"
-                            @mousedown.stop.prevent="deleteHistoryItem(item)"
-                          >
-                            <i class="pi pi-times text-[10px]"></i>
-                          </button>
+                      </div>
+                    </div>
+
+                    <!-- Recent Buffer Section -->
+                    <div v-if="filteredHistory.length > 0">
+                      <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between" :class="{'border-t mt-1': dbStationSuggestions.length > 0}">
+                        <span class="flex items-center gap-1">
+                          <i class="pi pi-history text-[10px]"></i>
+                          Недавние подключения (буфер)
+                        </span>
+                        <span class="text-[9px] font-mono text-slate-400">
+                          {{ filteredHistory.length }} / {{ quickHistoryList.length }}
+                        </span>
+                      </div>
+                      <div class="max-h-56 overflow-y-auto divide-y divide-slate-100/60 dark:divide-slate-700/40">
+                        <div
+                          v-for="(item, idx) in filteredHistory"
+                          :key="item.id || item.anydesk_id"
+                          :class="[
+                            'px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer transition select-none',
+                            highlightedHistoryIndex === idx
+                              ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-blue-200'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-700/50 text-slate-800 dark:text-slate-200'
+                          ]"
+                          @mousedown.prevent="selectHistoryItem(item)"
+                        >
+                          <div class="flex flex-col min-w-0">
+                            <div class="flex items-center gap-1.5 font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
+                              <i class="pi pi-desktop text-[11px] text-rose-500"></i>
+                              <span>{{ item.anydesk_id }}</span>
+                            </div>
+                            <div v-if="item.company_name" class="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[200px]">
+                              {{ item.company_name }}
+                            </div>
+                          </div>
+                          <div class="flex items-center gap-1 shrink-0">
+                            <span class="text-[9px] text-slate-400 dark:text-slate-500 font-mono">
+                              {{ formatHistoryTime(item.updated_at) }}
+                            </span>
+                            <button
+                              type="button"
+                              class="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
+                              title="Удалить из буфера"
+                              @mousedown.stop.prevent="deleteHistoryItem(item)"
+                            >
+                              <i class="pi pi-times text-[10px]"></i>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -2138,20 +2177,63 @@ const quickAnydeskStation = ref(null)
 const quickAnydeskContainerRef = ref(null)
 const quickAnydeskInputRef = ref(null)
 const quickHistoryList = ref([])
+const dbStationSuggestions = ref([])
 const showHistoryDropdown = ref(false)
 const highlightedHistoryIndex = ref(-1)
+let stationSearchTimeout = null
 
-// Load recent history buffer from DB (up to 250 records)
+// Helper to copy text to clipboard
+const copyToClipboard = async (text) => {
+  if (!text) return false
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch (e) {}
+  try {
+    const textArea = document.createElement('textarea')
+    textArea.value = text
+    document.body.appendChild(textArea)
+    textArea.select()
+    document.execCommand('copy')
+    document.body.removeChild(textArea)
+    return true
+  } catch (e) {
+    return false
+  }
+}
+
+// Load recent history buffer from DB (up to 500 records)
 const loadQuickHistory = async () => {
   try {
-    const res = await anydeskApi.getQuickHistory({ limit: 250 })
+    const res = await anydeskApi.getQuickHistory({ limit: 500 })
     quickHistoryList.value = res.data?.results || res.data || []
   } catch (e) {
     console.error('Failed to load quick anydesk history:', e)
   }
 }
 
-// Filtered suggestions based on typed value
+// Search official AnyDesk stations from company database
+const searchDbStations = (query) => {
+  clearTimeout(stationSearchTimeout)
+  const clean = query.replace(/\s+/g, '').trim()
+  if (!clean || clean.length < 2) {
+    dbStationSuggestions.value = []
+    return
+  }
+  stationSearchTimeout = setTimeout(async () => {
+    try {
+      const res = await anydeskApi.getAnydeskStations({ search: clean, page_size: 5 })
+      const list = res.data?.results || res.data || []
+      dbStationSuggestions.value = list.slice(0, 5)
+    } catch (e) {
+      dbStationSuggestions.value = []
+    }
+  }, 250)
+}
+
+// Filtered suggestions based on typed value from recent history buffer
 const filteredHistory = computed(() => {
   const q = quickAnydeskId.value.trim()
   if (!q) {
@@ -2173,11 +2255,15 @@ const onQuickAnydeskFocus = () => {
   }
   showHistoryDropdown.value = true
   highlightedHistoryIndex.value = -1
+  if (quickAnydeskId.value.trim().length >= 2) {
+    searchDbStations(quickAnydeskId.value)
+  }
 }
 
 const onQuickAnydeskInput = () => {
   showHistoryDropdown.value = true
   highlightedHistoryIndex.value = -1
+  searchDbStations(quickAnydeskId.value)
 }
 
 const closeHistoryDropdown = () => {
@@ -2187,6 +2273,7 @@ const closeHistoryDropdown = () => {
 
 const clearQuickAnydesk = () => {
   quickAnydeskId.value = ''
+  dbStationSuggestions.value = []
   highlightedHistoryIndex.value = -1
 }
 
@@ -2205,16 +2292,30 @@ const navigateHistory = (direction) => {
 }
 
 const onQuickAnydeskTab = (e) => {
-  if (showHistoryDropdown.value && filteredHistory.value.length > 0) {
-    e.preventDefault()
-    const item = highlightedHistoryIndex.value >= 0
-      ? filteredHistory.value[highlightedHistoryIndex.value]
-      : filteredHistory.value[0]
-    if (item) {
-      quickAnydeskId.value = item.anydesk_id
+  if (showHistoryDropdown.value) {
+    if (dbStationSuggestions.value.length > 0) {
+      e.preventDefault()
+      quickAnydeskId.value = dbStationSuggestions.value[0].anydesk_id
       closeHistoryDropdown()
+      return
+    }
+    if (filteredHistory.value.length > 0) {
+      e.preventDefault()
+      const item = highlightedHistoryIndex.value >= 0
+        ? filteredHistory.value[highlightedHistoryIndex.value]
+        : filteredHistory.value[0]
+      if (item) {
+        quickAnydeskId.value = item.anydesk_id
+        closeHistoryDropdown()
+      }
     }
   }
+}
+
+const selectDbStation = async (station) => {
+  quickAnydeskId.value = station.anydesk_id
+  closeHistoryDropdown()
+  await launchQuickAnydesk()
 }
 
 const selectHistoryItem = async (item) => {
@@ -2309,13 +2410,28 @@ const launchQuickAnydesk = async () => {
   }
 
   if (matchedStation) {
+    const placeName = matchedStation.company_place_name || matchedStation.company_name || 'Заведение'
+    const stationDesc = matchedStation.description || 'Рабочее место'
     quickAnydeskStation.value = {
       anydesk_id: matchedStation.anydesk_id,
-      description: matchedStation.company_name
-        ? `${matchedStation.company_name} (${matchedStation.description || 'Рабочее место'})`
-        : (matchedStation.description || 'Быстрое подключение'),
+      description: `${placeName} (${stationDesc})`,
       any_pass: matchedStation.any_pass || '',
     }
+
+    // If password exists, copy to clipboard and notify
+    let passCopied = false
+    if (matchedStation.any_pass) {
+      passCopied = await copyToClipboard(matchedStation.any_pass)
+    }
+
+    toast.add({
+      severity: passCopied ? 'success' : 'info',
+      summary: placeName,
+      detail: passCopied
+        ? `Рабочее место: «${stationDesc}» • Пароль скопирован в буфер`
+        : `Рабочее место: «${stationDesc}»`,
+      life: 4000,
+    })
   } else {
     quickAnydeskStation.value = {
       anydesk_id: cleanId,
@@ -2324,10 +2440,12 @@ const launchQuickAnydesk = async () => {
     }
   }
 
-  // Save entered AnyDesk ID to buffer in database (limited to 250 records)
+  // Save entered AnyDesk ID to buffer in database (limited to 500 records)
   try {
     const compName = matchedStation
-      ? (matchedStation.company_name ? `${matchedStation.company_name} (${matchedStation.description || 'Рабочее место'})` : (matchedStation.description || ''))
+      ? ((matchedStation.company_place_name || matchedStation.company_name)
+          ? `${matchedStation.company_place_name || matchedStation.company_name} (${matchedStation.description || 'Рабочее место'})`
+          : (matchedStation.description || ''))
       : ''
     const saveRes = await anydeskApi.saveQuickHistory({
       anydesk_id: cleanId,
@@ -2340,8 +2458,8 @@ const launchQuickAnydesk = async () => {
         quickHistoryList.value.splice(idx, 1)
       }
       quickHistoryList.value.unshift(savedItem)
-      if (quickHistoryList.value.length > 250) {
-        quickHistoryList.value.splice(250)
+      if (quickHistoryList.value.length > 500) {
+        quickHistoryList.value.splice(500)
       }
     }
   } catch (err) {

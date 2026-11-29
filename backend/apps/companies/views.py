@@ -639,6 +639,22 @@ class AnydeskStationViewSet(viewsets.ModelViewSet):
     ordering_fields = ('id', 'description', 'anydesk_id', 'company__place_name')
     ordering = ('-id',)
 
+    def get_queryset(self):
+        import re
+        from django.db.models import Q
+        qs = super().get_queryset()
+        search = self.request.query_params.get('search', '').strip()
+        if search:
+            clean_search = re.sub(r'\s+', '', search)
+            if clean_search and clean_search != search:
+                qs = qs.filter(
+                    Q(anydesk_id__icontains=clean_search) |
+                    Q(anydesk_id__icontains=search) |
+                    Q(company__place_name__icontains=search) |
+                    Q(description__icontains=search)
+                )
+        return qs
+
 
 class IikoDistributionViewSet(viewsets.ModelViewSet):
     """
@@ -836,7 +852,7 @@ class CompanyServiceViewSet(viewsets.ModelViewSet):
 
 class QuickAnydeskHistoryViewSet(viewsets.ModelViewSet):
     """
-    API for managing recently entered Quick AnyDesk IDs buffer (max 250 records).
+    API for managing recently entered Quick AnyDesk IDs buffer (max 500 records).
     """
     queryset = QuickAnydeskHistory.objects.all().order_by('-updated_at')
     serializer_class = QuickAnydeskHistorySerializer
@@ -858,7 +874,7 @@ class QuickAnydeskHistoryViewSet(viewsets.ModelViewSet):
         if limit and limit.isdigit():
             qs = qs[:int(limit)]
         else:
-            qs = qs[:250]
+            qs = qs[:500]
         return qs
 
     def create(self, request, *args, **kwargs):
