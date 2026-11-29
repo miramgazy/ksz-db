@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Company, AnydeskStation, IikoDistribution, City, BusinessType, LicenceType, Department, AnydeskVersion, ServiceType, CompanyService
+from .models import Company, AnydeskStation, IikoDistribution, City, BusinessType, LicenceType, Department, AnydeskVersion, ServiceType, CompanyService, QuickAnydeskHistory
 from apps.common.crypto import encrypt_password, decrypt_password
 from .utils import clean_iiko_version, get_distribution_link
 
@@ -399,3 +399,11 @@ class AnydeskVersionSerializer(serializers.ModelSerializer):
     class Meta:
         model = AnydeskVersion
         fields = ('id', 'name', 'exe_path', 'is_sandbox', 'sandbox_params', 'is_default', 'order', 'created_at')
+
+
+class QuickAnydeskHistorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = QuickAnydeskHistory
+        fields = ('id', 'anydesk_id', 'company_name', 'created_at', 'updated_at')
+        read_only_fields = ('id', 'created_at', 'updated_at')
+

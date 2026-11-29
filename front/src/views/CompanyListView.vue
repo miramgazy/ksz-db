@@ -161,13 +161,21 @@
             <div class="flex items-center gap-1.5 pl-3 border-l border-slate-200 dark:border-slate-700">
               <span class="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">Быстрый AnyDesk:</span>
               <div class="flex items-center gap-1">
-                <div class="relative flex items-center">
+                <div ref="quickAnydeskContainerRef" class="relative flex items-center">
                   <IconField iconPosition="right">
                     <InputText
+                      ref="quickAnydeskInputRef"
                       v-model="quickAnydeskId"
                       placeholder="AnyDesk ID"
                       class="w-38 text-xs font-mono !pr-6"
-                      @keydown.enter.stop.prevent="launchQuickAnydesk"
+                      autocomplete="off"
+                      @focus="onQuickAnydeskFocus"
+                      @input="onQuickAnydeskInput"
+                      @keydown.down.stop.prevent="navigateHistory(1)"
+                      @keydown.up.stop.prevent="navigateHistory(-1)"
+                      @keydown.esc.stop.prevent="closeHistoryDropdown"
+                      @keydown.tab="onQuickAnydeskTab"
+                      @keydown.enter.stop.prevent="onQuickAnydeskEnter"
                     />
                     <InputIcon
                       v-if="!quickAnydeskId"
@@ -180,11 +188,64 @@
                     type="button"
                     class="absolute right-2 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition cursor-pointer"
                     title="Очистить"
-                    @click="quickAnydeskId = ''"
+                    @click="clearQuickAnydesk"
                   >
                     <i class="pi pi-times text-[10px]"></i>
                   </button>
+
+                  <!-- Autocomplete / History Suggestions Dropdown -->
+                  <div
+                    v-if="showHistoryDropdown && filteredHistory.length > 0"
+                    class="absolute top-full left-0 mt-1 z-50 w-72 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 py-1 overflow-hidden"
+                  >
+                    <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
+                      <span class="flex items-center gap-1">
+                        <i class="pi pi-history text-[10px]"></i>
+                        Недавние AnyDesk
+                      </span>
+                      <span class="text-[9px] font-mono text-slate-400">
+                        {{ filteredHistory.length }} / {{ quickHistoryList.length }}
+                      </span>
+                    </div>
+                    <div class="max-h-60 overflow-y-auto divide-y divide-slate-100/60 dark:divide-slate-700/40">
+                      <div
+                        v-for="(item, idx) in filteredHistory"
+                        :key="item.id || item.anydesk_id"
+                        :class="[
+                          'px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer transition select-none',
+                          highlightedHistoryIndex === idx
+                            ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-blue-200'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-700/50 text-slate-800 dark:text-slate-200'
+                        ]"
+                        @mousedown.prevent="selectHistoryItem(item)"
+                      >
+                        <div class="flex flex-col min-w-0">
+                          <div class="flex items-center gap-1.5 font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
+                            <i class="pi pi-desktop text-[11px] text-rose-500"></i>
+                            <span>{{ item.anydesk_id }}</span>
+                          </div>
+                          <div v-if="item.company_name" class="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[190px]">
+                            {{ item.company_name }}
+                          </div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                          <span class="text-[9px] text-slate-400 dark:text-slate-500 font-mono">
+                            {{ formatHistoryTime(item.updated_at) }}
+                          </span>
+                          <button
+                            type="button"
+                            class="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
+                            title="Удалить из буфера"
+                            @mousedown.stop.prevent="deleteHistoryItem(item)"
+                          >
+                            <i class="pi pi-times text-[10px]"></i>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
+
                 <Button
                   icon="pi pi-arrow-right"
                   severity="danger"
@@ -193,7 +254,7 @@
                   class="!p-1.5 !w-7 !h-7"
                   title="Выбрать профиль и подключиться (Enter)"
                   :disabled="!quickAnydeskId.trim()"
-                  @click="launchQuickAnydesk"
+                  @click="onQuickAnydeskButtonClick"
                 />
               </div>
             </div>
@@ -2074,9 +2135,155 @@ const quickAnydeskId = ref('')
 const showQuickAnydeskModal = ref(false)
 const quickAnydeskStation = ref(null)
 
+const quickAnydeskContainerRef = ref(null)
+const quickAnydeskInputRef = ref(null)
+const quickHistoryList = ref([])
+const showHistoryDropdown = ref(false)
+const highlightedHistoryIndex = ref(-1)
+
+// Load recent history buffer from DB (up to 250 records)
+const loadQuickHistory = async () => {
+  try {
+    const res = await anydeskApi.getQuickHistory({ limit: 250 })
+    quickHistoryList.value = res.data?.results || res.data || []
+  } catch (e) {
+    console.error('Failed to load quick anydesk history:', e)
+  }
+}
+
+// Filtered suggestions based on typed value
+const filteredHistory = computed(() => {
+  const q = quickAnydeskId.value.trim()
+  if (!q) {
+    // Show top 12 most recent when input is empty
+    return quickHistoryList.value.slice(0, 12)
+  }
+  const cleanQ = q.replace(/\s+/g, '').toLowerCase()
+  const qLower = q.toLowerCase()
+  return quickHistoryList.value.filter(item => {
+    const cleanId = String(item.anydesk_id || '').replace(/\s+/g, '').toLowerCase()
+    const compName = String(item.company_name || '').toLowerCase()
+    return cleanId.includes(cleanQ) || compName.includes(qLower)
+  }).slice(0, 15)
+})
+
+const onQuickAnydeskFocus = () => {
+  if (quickHistoryList.value.length === 0) {
+    loadQuickHistory()
+  }
+  showHistoryDropdown.value = true
+  highlightedHistoryIndex.value = -1
+}
+
+const onQuickAnydeskInput = () => {
+  showHistoryDropdown.value = true
+  highlightedHistoryIndex.value = -1
+}
+
+const closeHistoryDropdown = () => {
+  showHistoryDropdown.value = false
+  highlightedHistoryIndex.value = -1
+}
+
+const clearQuickAnydesk = () => {
+  quickAnydeskId.value = ''
+  highlightedHistoryIndex.value = -1
+}
+
+const navigateHistory = (direction) => {
+  if (!showHistoryDropdown.value) {
+    showHistoryDropdown.value = true
+    highlightedHistoryIndex.value = 0
+    return
+  }
+  const len = filteredHistory.value.length
+  if (len === 0) return
+  let next = highlightedHistoryIndex.value + direction
+  if (next < 0) next = len - 1
+  if (next >= len) next = 0
+  highlightedHistoryIndex.value = next
+}
+
+const onQuickAnydeskTab = (e) => {
+  if (showHistoryDropdown.value && filteredHistory.value.length > 0) {
+    e.preventDefault()
+    const item = highlightedHistoryIndex.value >= 0
+      ? filteredHistory.value[highlightedHistoryIndex.value]
+      : filteredHistory.value[0]
+    if (item) {
+      quickAnydeskId.value = item.anydesk_id
+      closeHistoryDropdown()
+    }
+  }
+}
+
+const selectHistoryItem = async (item) => {
+  quickAnydeskId.value = item.anydesk_id
+  closeHistoryDropdown()
+  await launchQuickAnydesk()
+}
+
+const deleteHistoryItem = async (item) => {
+  try {
+    if (item.id) {
+      await anydeskApi.deleteQuickHistory(item.id)
+    }
+    const idx = quickHistoryList.value.findIndex(h => (item.id && h.id === item.id) || h.anydesk_id === item.anydesk_id)
+    if (idx !== -1) {
+      quickHistoryList.value.splice(idx, 1)
+    }
+    toast.add({
+      severity: 'info',
+      summary: 'Буфер AnyDesk',
+      detail: `Номер ${item.anydesk_id} удален из истории`,
+      life: 2000,
+    })
+  } catch (e) {
+    console.error('Failed to delete history item:', e)
+  }
+}
+
+const formatHistoryTime = (dateStr) => {
+  if (!dateStr) return ''
+  try {
+    const d = new Date(dateStr)
+    const now = new Date()
+    const isToday = d.toDateString() === now.toDateString()
+    const hours = String(d.getHours()).padStart(2, '0')
+    const mins = String(d.getMinutes()).padStart(2, '0')
+    if (isToday) {
+      return `${hours}:${mins}`
+    }
+    const day = String(d.getDate()).padStart(2, '0')
+    const month = String(d.getMonth() + 1).padStart(2, '0')
+    return `${day}.${month}`
+  } catch (e) {
+    return ''
+  }
+}
+
+const onQuickAnydeskEnter = async () => {
+  if (showHistoryDropdown.value && highlightedHistoryIndex.value >= 0 && filteredHistory.value[highlightedHistoryIndex.value]) {
+    const item = filteredHistory.value[highlightedHistoryIndex.value]
+    await selectHistoryItem(item)
+    return
+  }
+  closeHistoryDropdown()
+  await launchQuickAnydesk()
+}
+
+const onQuickAnydeskButtonClick = async () => {
+  closeHistoryDropdown()
+  await launchQuickAnydesk()
+}
+
 const launchQuickAnydesk = async () => {
+  // Requirement: "при нажатие на ввод пробелы долны убираться и передаваться значение без пробелов"
   const rawId = quickAnydeskId.value.trim()
-  if (!rawId) {
+  const cleanId = rawId.replace(/\s+/g, '')
+  quickAnydeskId.value = cleanId
+
+  if (!cleanId) {
     toast.add({
       severity: 'warn',
       summary: 'AnyDesk ID',
@@ -2086,12 +2293,12 @@ const launchQuickAnydesk = async () => {
     return
   }
 
-  const cleanDigits = rawId.replace(/\D/g, '')
+  const cleanDigits = cleanId.replace(/\D/g, '')
   let matchedStation = null
 
   if (cleanDigits) {
     try {
-      const res = await anydeskApi.getAnydeskStations({ search: rawId })
+      const res = await anydeskApi.getAnydeskStations({ search: cleanId })
       const results = res.data?.results || res.data || []
       matchedStation = results.find(
         (s) => s.anydesk_id && s.anydesk_id.replace(/\D/g, '') === cleanDigits
@@ -2111,10 +2318,34 @@ const launchQuickAnydesk = async () => {
     }
   } else {
     quickAnydeskStation.value = {
-      anydesk_id: rawId,
+      anydesk_id: cleanId,
       description: 'Быстрое подключение',
       any_pass: '',
     }
+  }
+
+  // Save entered AnyDesk ID to buffer in database (limited to 250 records)
+  try {
+    const compName = matchedStation
+      ? (matchedStation.company_name ? `${matchedStation.company_name} (${matchedStation.description || 'Рабочее место'})` : (matchedStation.description || ''))
+      : ''
+    const saveRes = await anydeskApi.saveQuickHistory({
+      anydesk_id: cleanId,
+      company_name: compName,
+    })
+    if (saveRes.data) {
+      const savedItem = saveRes.data
+      const idx = quickHistoryList.value.findIndex(h => h.anydesk_id === cleanId)
+      if (idx !== -1) {
+        quickHistoryList.value.splice(idx, 1)
+      }
+      quickHistoryList.value.unshift(savedItem)
+      if (quickHistoryList.value.length > 250) {
+        quickHistoryList.value.splice(250)
+      }
+    }
+  } catch (err) {
+    console.error('Error saving quick anydesk history:', err)
   }
 
   showQuickAnydeskModal.value = true
@@ -2451,13 +2682,22 @@ const getCompanyLicenseTooltip = (company) => {
   return getLicenseTooltip(company)
 }
 
+const handleClickOutside = (e) => {
+  if (quickAnydeskContainerRef.value && !quickAnydeskContainerRef.value.contains(e.target)) {
+    closeHistoryDropdown()
+  }
+}
+
 onMounted(() => {
   window.addEventListener('ksz_key_modules_updated', onKeyModulesUpdated)
+  window.addEventListener('click', handleClickOutside)
   loadFilterOptions()
   loadCompanies()
+  loadQuickHistory()
 })
 
 onUnmounted(() => {
   window.removeEventListener('ksz_key_modules_updated', onKeyModulesUpdated)
+  window.removeEventListener('click', handleClickOutside)
 })
 </script>

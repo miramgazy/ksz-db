@@ -13,4 +13,13 @@ export const anydeskApi = {
   deleteAnydeskStation(id) {
     return client.delete(`/anydesk/${id}/`)
   },
+  getQuickHistory(params = {}) {
+    return client.get('/anydesk/quick-history/', { params })
+  },
+  saveQuickHistory(data) {
+    return client.post('/anydesk/quick-history/', data)
+  },
+  deleteQuickHistory(id) {
+    return client.delete(`/anydesk/quick-history/${id}/`)
+  },
 }

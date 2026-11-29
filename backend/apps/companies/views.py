@@ -6,7 +6,7 @@ from rest_framework import viewsets, permissions, status, pagination
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from apps.common.permissions import ReadOnlyForViewer
-from .models import Company, AnydeskStation, IikoDistribution, City, BusinessType, LicenceType, Department, AnydeskVersion, ServiceType, CompanyService
+from .models import Company, AnydeskStation, IikoDistribution, City, BusinessType, LicenceType, Department, AnydeskVersion, ServiceType, CompanyService, QuickAnydeskHistory
 from .utils import (
     version_sort_key,
     clean_iiko_version,
@@ -29,6 +29,7 @@ from .serializers import (
     AnydeskVersionSerializer,
     ServiceTypeSerializer,
     CompanyServiceSerializer,
+    QuickAnydeskHistorySerializer,
 )
 
 class CityViewSet(viewsets.ModelViewSet):
@@ -831,3 +832,41 @@ class CompanyServiceViewSet(viewsets.ModelViewSet):
             'expired': expired,
             'total_monthly_sum': total_monthly_sum,
         })
+
+
+class QuickAnydeskHistoryViewSet(viewsets.ModelViewSet):
+    """
+    API for managing recently entered Quick AnyDesk IDs buffer (max 250 records).
+    """
+    queryset = QuickAnydeskHistory.objects.all().order_by('-updated_at')
+    serializer_class = QuickAnydeskHistorySerializer
+    permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+        import re
+        from django.db.models import Q
+        qs = super().get_queryset()
+        search = self.request.query_params.get('search', '').strip()
+        if search:
+            clean_search = re.sub(r'\s+', '', search)
+            qs = qs.filter(
+                Q(anydesk_id__icontains=clean_search) |
+                Q(company_name__icontains=search)
+            )
+        limit = self.request.query_params.get('limit')
+        if limit and limit.isdigit():
+            qs = qs[:int(limit)]
+        else:
+            qs = qs[:250]
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        raw_id = request.data.get('anydesk_id', '')
+        company_name = request.data.get('company_name', '')
+        obj = QuickAnydeskHistory.record_usage(raw_id, company_name)
+        if not obj:
+            return Response({'detail': 'Некорректный AnyDesk ID'}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = self.get_serializer(obj)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+

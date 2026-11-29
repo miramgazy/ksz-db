@@ -440,3 +440,82 @@ class CompanyService(models.Model):
                         its_cost=0
                     )
 
+
+class QuickAnydeskHistory(models.Model):
+    anydesk_id = models.CharField(
+        max_length=50,
+        unique=True,
+        db_index=True,
+        verbose_name='AnyDesk ID'
+    )
+    company_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='Заведение / примечание'
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name='Создан'
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        db_index=True,
+        verbose_name='Последнее использование'
+    )
+
+    class Meta:
+        verbose_name = 'История быстрого AnyDesk'
+        verbose_name_plural = 'История быстрого AnyDesk'
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        if self.company_name:
+            return f"{self.anydesk_id} ({self.company_name})"
+        return self.anydesk_id
+
+    @classmethod
+    def record_usage(cls, anydesk_id, company_name=''):
+        import re
+        from django.utils import timezone
+
+        # Strip all whitespace from the ID
+        cleaned_id = re.sub(r'\s+', '', str(anydesk_id or '')).strip()
+        if not cleaned_id:
+            return None
+
+        # If company_name is not provided, look it up in AnydeskStation
+        if not company_name:
+            station = AnydeskStation.objects.filter(anydesk_id=cleaned_id).select_related('company').first()
+            if station and station.company:
+                company_name = station.company.place_name
+                if station.description:
+                    company_name += f" ({station.description})"
+
+        obj, created = cls.objects.update_or_create(
+            anydesk_id=cleaned_id,
+            defaults={
+                'company_name': company_name or '',
+                'updated_at': timezone.now(),
+            }
+        )
+        if not created:
+            obj.updated_at = timezone.now()
+            if company_name and not obj.company_name:
+                obj.company_name = company_name
+            obj.save(update_fields=['updated_at', 'company_name'])
+
+        # Buffer limit: maximum 250 records
+        # If total records exceed 250, delete oldest records
+        MAX_RECORDS = 250
+        total = cls.objects.count()
+        if total > MAX_RECORDS:
+            keep_ids = list(
+                cls.objects.order_by('-updated_at')
+                .values_list('id', flat=True)[:MAX_RECORDS]
+            )
+            cls.objects.exclude(id__in=keep_ids).delete()
+
+        return obj
+
+
