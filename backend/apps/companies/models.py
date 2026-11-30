@@ -479,8 +479,19 @@ class QuickAnydeskHistory(models.Model):
         import re
         from django.utils import timezone
 
+        # Convert Kazakh number-row keys if present
+        raw_str = str(anydesk_id or '')
+        KZ_MAP = {
+            '"': '1', '«': '1', '»': '1', '“': '1', '”': '1',
+            'ә': '2', 'Ә': '2', 'і': '3', 'І': '3',
+            'ң': '4', 'Ң': '4', 'ғ': '5', 'Ғ': '5',
+            'ү': '6', 'Ү': '6', 'ұ': '7', 'Ұ': '7',
+            'қ': '8', 'Қ': '8', 'ө': '9', 'Ө': '9',
+            'һ': '0', 'Һ': '0',
+        }
+        converted = ''.join(KZ_MAP.get(c, c) for c in raw_str)
         # Strip all whitespace from the ID
-        cleaned_id = re.sub(r'\s+', '', str(anydesk_id or '')).strip()
+        cleaned_id = re.sub(r'\s+', '', converted).strip()
         if not cleaned_id:
             return None
 

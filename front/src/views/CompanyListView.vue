@@ -248,6 +248,7 @@
                               class="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
                               title="Удалить из буфера"
                               @mousedown.stop.prevent="deleteHistoryItem(item)"
+                              @click.stop.prevent="deleteHistoryItem(item)"
                             >
                               <i class="pi pi-times text-[10px]"></i>
                             </button>
@@ -1460,7 +1461,7 @@ import AnydeskVersionSelectModal from '../components/AnydeskVersionSelectModal.v
 import AnydeskRegistryModal from '../components/AnydeskRegistryModal.vue'
 import CompanyLicenseDialog from '../components/CompanyLicenseDialog.vue'
 import { anydeskApi } from '../api/anydesk'
-import { matchesSmartSearch } from '../utils/keyboard'
+import { matchesSmartSearch, convertKazakhToDigits } from '../utils/keyboard'
 import {
   getDaysRemaining,
   getExpirationBadgeClass,
@@ -2164,7 +2165,8 @@ const loadQuickHistory = async () => {
 // Search official AnyDesk stations from company database
 const searchDbStations = (query) => {
   clearTimeout(stationSearchTimeout)
-  const clean = query.replace(/\s+/g, '').trim()
+  const converted = convertKazakhToDigits(query)
+  const clean = converted.replace(/\s+/g, '').trim()
   if (!clean || clean.length < 2) {
     dbStationSuggestions.value = []
     return
@@ -2180,12 +2182,13 @@ const searchDbStations = (query) => {
   }, 250)
 }
 
-// Filtered suggestions based on typed value from recent history buffer
+// Filtered suggestions based on typed value from recent history buffer (max 20 records)
 const filteredHistory = computed(() => {
-  const q = quickAnydeskId.value.trim()
+  const convertedQ = convertKazakhToDigits(quickAnydeskId.value)
+  const q = convertedQ.trim()
   if (!q) {
-    // Show top 12 most recent when input is empty
-    return quickHistoryList.value.slice(0, 12)
+    // Show top 20 most recent when input is empty
+    return quickHistoryList.value.slice(0, 20)
   }
   const cleanQ = q.replace(/\s+/g, '').toLowerCase()
   const qLower = q.toLowerCase()
@@ -2193,7 +2196,7 @@ const filteredHistory = computed(() => {
     const cleanId = String(item.anydesk_id || '').replace(/\s+/g, '').toLowerCase()
     const compName = String(item.company_name || '').toLowerCase()
     return cleanId.includes(cleanQ) || compName.includes(qLower)
-  }).slice(0, 15)
+  }).slice(0, 20)
 })
 
 const onQuickAnydeskFocus = () => {
@@ -2208,6 +2211,7 @@ const onQuickAnydeskFocus = () => {
 }
 
 const onQuickAnydeskInput = () => {
+  quickAnydeskId.value = convertKazakhToDigits(quickAnydeskId.value)
   showHistoryDropdown.value = true
   highlightedHistoryIndex.value = -1
   searchDbStations(quickAnydeskId.value)
@@ -2311,6 +2315,7 @@ const formatHistoryTime = (dateStr) => {
 }
 
 const onQuickAnydeskEnter = async () => {
+  quickAnydeskId.value = convertKazakhToDigits(quickAnydeskId.value)
   if (showHistoryDropdown.value && highlightedHistoryIndex.value >= 0 && filteredHistory.value[highlightedHistoryIndex.value]) {
     const item = filteredHistory.value[highlightedHistoryIndex.value]
     await selectHistoryItem(item)
@@ -2327,7 +2332,9 @@ const onQuickAnydeskButtonClick = async () => {
 
 const launchQuickAnydesk = async () => {
   // Requirement: "при нажатие на ввод пробелы долны убираться и передаваться значение без пробелов"
-  const rawId = quickAnydeskId.value.trim()
+  // Also converts Kazakh number-row keys to digits
+  const converted = convertKazakhToDigits(quickAnydeskId.value)
+  const rawId = converted.trim()
   const cleanId = rawId.replace(/\s+/g, '')
   quickAnydeskId.value = cleanId
 

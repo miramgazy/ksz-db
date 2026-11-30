@@ -147,3 +147,44 @@ export function matchesSmartSearch(targetText, query) {
 
   return false
 }
+
+/**
+ * Maps Kazakh Cyrillic keyboard number-row keys (and shift quote) to standard digits 0-9.
+ * When typing with Kazakh layout active without Shift:
+ * Key 1 -> " or « or »
+ * Key 2 -> ә / Ә
+ * Key 3 -> і / І
+ * Key 4 -> ң / Ң
+ * Key 5 -> ғ / Ғ
+ * Key 6 -> ү / Ү
+ * Key 7 -> ұ / Ұ
+ * Key 8 -> қ / Қ
+ * Key 9 -> ө / Ө
+ * Key 0 -> һ / Һ
+ */
+export const KZ_KEYBOARD_TO_DIGIT = {
+  '"': '1',
+  '«': '1',
+  '»': '1',
+  '“': '1',
+  '”': '1',
+  'ә': '2', 'Ә': '2',
+  'і': '3', 'І': '3',
+  'ң': '4', 'Ң': '4',
+  'ғ': '5', 'Ғ': '5',
+  'ү': '6', 'Ү': '6',
+  'ұ': '7', 'Ұ': '7',
+  'қ': '8', 'Қ': '8',
+  'ө': '9', 'Ө': '9',
+  'һ': '0', 'Һ': '0',
+}
+
+/**
+ * Converts text typed on a Kazakh keyboard layout into standard digits.
+ * E.g.: '"ңғ ңңі ғғң' -> '145 443 554'
+ */
+export function convertKazakhToDigits(text) {
+  if (!text) return ''
+  return String(text).split('').map(ch => KZ_KEYBOARD_TO_DIGIT[ch] !== undefined ? KZ_KEYBOARD_TO_DIGIT[ch] : ch).join('')
+}
+

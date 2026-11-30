@@ -863,19 +863,36 @@ class QuickAnydeskHistoryViewSet(viewsets.ModelViewSet):
         import re
         from django.db.models import Q
         qs = super().get_queryset()
-        search = self.request.query_params.get('search', '').strip()
-        if search:
-            clean_search = re.sub(r'\s+', '', search)
-            qs = qs.filter(
-                Q(anydesk_id__icontains=clean_search) |
-                Q(company_name__icontains=search)
-            )
-        limit = self.request.query_params.get('limit')
-        if limit and limit.isdigit():
-            qs = qs[:int(limit)]
-        else:
-            qs = qs[:500]
+        if hasattr(self, 'request') and self.request:
+            search = self.request.query_params.get('search', '').strip()
+            if search:
+                KZ_MAP = {
+                    '"': '1', '«': '1', '»': '1', '“': '1', '”': '1',
+                    'ә': '2', 'Ә': '2', 'і': '3', 'І': '3',
+                    'ң': '4', 'Ң': '4', 'ғ': '5', 'Ғ': '5',
+                    'ү': '6', 'Ү': '6', 'ұ': '7', 'Ұ': '7',
+                    'қ': '8', 'Қ': '8', 'ө': '9', 'Ө': '9',
+                    'һ': '0', 'Һ': '0',
+                }
+                search_converted = ''.join(KZ_MAP.get(c, c) for c in search)
+                clean_search = re.sub(r'\s+', '', search_converted)
+                qs = qs.filter(
+                    Q(anydesk_id__icontains=clean_search) |
+                    Q(anydesk_id__icontains=search) |
+                    Q(company_name__icontains=search) |
+                    Q(company_name__icontains=search_converted)
+                )
         return qs
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        limit = request.query_params.get('limit')
+        if limit and limit.isdigit():
+            queryset = queryset[:int(limit)]
+        else:
+            queryset = queryset[:500]
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
 
     def create(self, request, *args, **kwargs):
         raw_id = request.data.get('anydesk_id', '')
