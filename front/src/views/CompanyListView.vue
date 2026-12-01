@@ -583,12 +583,6 @@
                     >
                       <i :class="['text-[9px]', getExpirationIcon(data.its_days_remaining ?? getDaysRemaining(data.its_expires_at))]"></i>
                       <span>ИТС</span>
-                      <span
-                        v-if="data.its_expires_at && (data.its_days_remaining ?? getDaysRemaining(data.its_expires_at)) !== null && (data.its_days_remaining ?? getDaysRemaining(data.its_expires_at)) <= 30"
-                        class="text-[9px] font-mono opacity-90 ml-0.5 font-bold"
-                      >
-                        {{ formatDaysRemaining(data.its_days_remaining ?? getDaysRemaining(data.its_expires_at)) }}
-                      </span>
                     </span>
 
                     <!-- WebKassa Globe Badge (icon only with color gradation) -->
@@ -1471,7 +1465,6 @@ import {
   getWebkassaBadgeClass,
   getWebkassaIconClass,
   getWebkassaTooltip,
-  formatDaysRemaining,
   formatDate,
   getStatusTooltip,
   getLicenseIconClass,
