@@ -20,7 +20,21 @@
           </div>
           <div v-else>
             <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100 leading-tight">{{ company?.place_name }}</h2>
+              <div class="inline-flex items-center gap-1">
+                <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100 leading-tight">{{ company?.place_name }}</h2>
+                <button
+                  v-if="company?.place_name"
+                  type="button"
+                  @click.stop="copyPlaceName"
+                  :title="placeNameCopied ? 'Скопировано!' : 'Скопировать название заведения'"
+                  class="inline-flex items-center justify-center w-7 h-7 rounded-lg transition cursor-pointer shrink-0"
+                  :class="placeNameCopied
+                    ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60'
+                    : 'text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800'"
+                >
+                  <i :class="['text-xs', placeNameCopied ? 'pi pi-check' : 'pi pi-copy']"></i>
+                </button>
+              </div>
               <!-- Status Badge: Активный / Неактивный -->
               <Tag
                 :value="company?.status ? 'Активный' : 'Неактивный'"
@@ -2126,27 +2140,55 @@ const openIikoWeb = () => {
   }
 }
 
+const placeNameCopied = ref(false)
+let placeNameCopiedTimer = null
+
 const copyToClipboard = async (text, label) => {
-  if (!text) return
+  if (!text) return false
+  let copied = false
   try {
     if (navigator?.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
-    } else {
+      copied = true
+    }
+  } catch (e) {
+    // Fallback below
+  }
+  if (!copied) {
+    try {
       const textArea = document.createElement('textarea')
       textArea.value = text
+      textArea.style.position = 'fixed'
+      textArea.style.opacity = '0'
       document.body.appendChild(textArea)
+      textArea.focus()
       textArea.select()
-      document.execCommand('copy')
+      copied = document.execCommand('copy')
       document.body.removeChild(textArea)
+    } catch (e) {
+      console.error('Copy error:', e)
     }
+  }
+  if (copied) {
     toast.add({
       severity: 'info',
       summary: 'Скопировано в буфер',
       detail: `${label}: '${text}'`,
       life: 2500,
     })
-  } catch (e) {
-    console.error('Copy error:', e)
+  }
+  return copied
+}
+
+const copyPlaceName = async () => {
+  if (!company.value?.place_name) return
+  const ok = await copyToClipboard(company.value.place_name, 'Название заведения')
+  if (ok) {
+    placeNameCopied.value = true
+    clearTimeout(placeNameCopiedTimer)
+    placeNameCopiedTimer = setTimeout(() => {
+      placeNameCopied.value = false
+    }, 1500)
   }
 }
 
