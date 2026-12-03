@@ -426,6 +426,200 @@ class CompanyViewSet(viewsets.ModelViewSet):
             'license_url': license_url,
         })
 
+    @action(detail=True, methods=['get'], url_path='check-server')
+    def check_server(self, request, pk=None):
+        """
+        Probes the company's iiko Server URL (https://{server}:{port}/resto)
+        to check whether the server is reachable and running.
+        """
+        import ipaddress
+        import socket
+        import ssl
+        import time
+        import urllib.error
+        import urllib.request
+        from urllib.parse import urlparse
+
+        company = self.get_object()
+        raw_server = (company.server_name or '').strip()
+        port = (company.port_number or '443').strip() or '443'
+
+        if not raw_server:
+            return Response({
+                'status': 'unknown',
+                'available': False,
+                'reason': 'Адрес сервера не указан',
+                'http_status': None,
+                'latency_ms': None,
+                'checked_url': '',
+            })
+
+        preferred_scheme = 'https'
+        host = raw_server
+        if host.startswith('http://'):
+            preferred_scheme = 'http'
+            parsed = urlparse(host)
+            host = parsed.hostname or host[len('http://'):].split('/')[0].split(':')[0]
+            if parsed.port:
+                port = str(parsed.port)
+        elif host.startswith('https://'):
+            parsed = urlparse(host)
+            host = parsed.hostname or host[len('https://'):].split('/')[0].split(':')[0]
+            if parsed.port:
+                port = str(parsed.port)
+        else:
+            host = host.split('/')[0]
+            if ':' in host and host.count(':') == 1:
+                host, inline_port = host.split(':', 1)
+                if inline_port.isdigit():
+                    port = inline_port
+
+        host = host.strip()
+        if not host:
+            return Response({
+                'status': 'unknown',
+                'available': False,
+                'reason': 'Некорректный адрес сервера',
+                'http_status': None,
+                'latency_ms': None,
+                'checked_url': '',
+            })
+
+        # SSRF guard: block loopback and link-local metadata endpoints
+        if host.lower() in ('localhost', 'localhost.localdomain'):
+            return Response({
+                'status': 'offline',
+                'available': False,
+                'reason': 'Проверка локального адреса запрещена',
+                'http_status': None,
+                'latency_ms': None,
+                'checked_url': '',
+            })
+
+        try:
+            ip_obj = ipaddress.ip_address(host)
+            if ip_obj.is_loopback or ip_obj.is_link_local:
+                return Response({
+                    'status': 'offline',
+                    'available': False,
+                    'reason': 'Проверка служебного IP запрещена',
+                    'http_status': None,
+                    'latency_ms': None,
+                    'checked_url': '',
+                })
+        except ValueError:
+            pass
+
+        def probe(target_url):
+            t0 = time.monotonic()
+            ctx = ssl._create_unverified_context()
+            req = urllib.request.Request(
+                target_url,
+                method='GET',
+                headers={'User-Agent': 'KSZ-DB-ServerCheck/1.0'},
+            )
+            with urllib.request.urlopen(req, timeout=5, context=ctx) as resp:
+                http_code = resp.getcode()
+                resp.read(512)
+                latency = int(round((time.monotonic() - t0) * 1000))
+                return http_code, latency
+
+        url = f"{preferred_scheme}://{host}:{port}/resto"
+        t_start = time.monotonic()
+        try:
+            http_code, latency_ms = probe(url)
+            available = 200 <= http_code < 400
+            return Response({
+                'status': 'online' if available else 'offline',
+                'available': available,
+                'reason': f'HTTP {http_code}' if available else f'Сервер вернул код HTTP {http_code}',
+                'http_status': http_code,
+                'latency_ms': latency_ms,
+                'checked_url': url,
+            })
+        except urllib.error.HTTPError as e:
+            latency_ms = int(round((time.monotonic() - t_start) * 1000))
+            code = e.code
+            if code == 401:
+                return Response({
+                    'status': 'online',
+                    'available': True,
+                    'reason': 'HTTP 401 (Сервер отвечает)',
+                    'http_status': code,
+                    'latency_ms': latency_ms,
+                    'checked_url': url,
+                })
+            reason_map = {
+                404: 'HTTP 404 (Сервер не найден или остановлен)',
+                500: 'HTTP 500 (Внутренняя ошибка сервера)',
+                502: 'HTTP 502 (Bad Gateway — сервер не запущен)',
+                503: 'HTTP 503 (Сервис недоступен)',
+                504: 'HTTP 504 (Таймаут шлюза — сервер не отвечает)',
+            }
+            return Response({
+                'status': 'offline',
+                'available': False,
+                'reason': reason_map.get(code, f'HTTP {code}'),
+                'http_status': code,
+                'latency_ms': latency_ms,
+                'checked_url': url,
+            })
+        except urllib.error.URLError as e:
+            if preferred_scheme == 'https' and port != '443' and isinstance(e.reason, ssl.SSLError):
+                http_url = f"http://{host}:{port}/resto"
+                try:
+                    http_code, latency_ms = probe(http_url)
+                    available = 200 <= http_code < 400
+                    return Response({
+                        'status': 'online' if available else 'offline',
+                        'available': available,
+                        'reason': f'HTTP {http_code}' if available else f'Сервер вернул код HTTP {http_code}',
+                        'http_status': http_code,
+                        'latency_ms': latency_ms,
+                        'checked_url': http_url,
+                    })
+                except Exception:
+                    pass
+
+            latency_ms = int(round((time.monotonic() - t_start) * 1000))
+            err_reason = e.reason
+            if isinstance(err_reason, socket.gaierror):
+                msg = 'Домен не найден (сервер не запущен или удалён)'
+            elif isinstance(err_reason, (socket.timeout, TimeoutError)):
+                msg = 'Превышено время ожидания ответа (5 сек)'
+            elif isinstance(err_reason, ConnectionRefusedError):
+                msg = 'Соединение отклонено сервером'
+            else:
+                msg = f'Сервер недоступен ({err_reason})'
+            return Response({
+                'status': 'offline',
+                'available': False,
+                'reason': msg,
+                'http_status': None,
+                'latency_ms': latency_ms,
+                'checked_url': url,
+            })
+        except (socket.timeout, TimeoutError):
+            latency_ms = int(round((time.monotonic() - t_start) * 1000))
+            return Response({
+                'status': 'offline',
+                'available': False,
+                'reason': 'Превышено время ожидания ответа (5 сек)',
+                'http_status': None,
+                'latency_ms': latency_ms,
+                'checked_url': url,
+            })
+        except Exception as e:
+            latency_ms = int(round((time.monotonic() - t_start) * 1000))
+            return Response({
+                'status': 'offline',
+                'available': False,
+                'reason': f'Ошибка подключения: {e}',
+                'http_status': None,
+                'latency_ms': latency_ms,
+                'checked_url': url,
+            })
+
     @action(detail=True, methods=['get', 'post'], url_path='license-data')
     def license_data(self, request, pk=None):
         company = self.get_object()

@@ -154,15 +154,15 @@
             @click="openIikoWeb"
           />
 
-          <!-- Server link with auto-copy password -->
+          <!-- Server link with auto-copy password & live availability indicator -->
           <Button
             v-if="company.software_type !== 'ROSTA'"
             label="Server"
-            icon="pi pi-external-link"
-            severity="secondary"
-            outlined
+            :icon="serverButtonIcon"
+            :severity="serverButtonSeverity"
+            :outlined="serverButtonOutlined"
             size="small"
-            title="Открыть Server и скопировать пароль администратора"
+            :title="serverButtonTooltip"
             @click="openServer"
           />
 
@@ -1446,10 +1446,12 @@ watch(() => props.modelValue, async (val) => {
         parent_chain: null,
       }
       isEditing.value = true
+      resetServerStatus()
     }
   } else {
     isCopyMode.value = false
     isEditing.value = false
+    resetServerStatus()
   }
 })
 watch(visible, (val) => emit('update:modelValue', val))
@@ -1460,6 +1462,78 @@ const isEditing = ref(false)
 const isCopyMode = ref(false)
 const saving = ref(false)
 const showPassword = ref(false)
+
+// Live background check for iiko Server availability
+const serverStatus = ref('idle') // 'idle' | 'checking' | 'online' | 'offline'
+const serverStatusInfo = ref(null)
+let serverCheckSeq = 0
+
+const resetServerStatus = () => {
+  serverCheckSeq += 1
+  serverStatus.value = 'idle'
+  serverStatusInfo.value = null
+}
+
+const checkServerAvailability = async (comp) => {
+  const seq = ++serverCheckSeq
+  serverStatusInfo.value = null
+
+  if (!comp?.id || comp.software_type === 'ROSTA' || !(comp.server_name || '').trim()) {
+    serverStatus.value = 'idle'
+    return
+  }
+
+  serverStatus.value = 'checking'
+  try {
+    const res = await companiesApi.checkServer(comp.id)
+    if (seq !== serverCheckSeq || !visible.value) return
+    const data = res.data || {}
+    serverStatusInfo.value = data
+    if (data.status === 'unknown') {
+      serverStatus.value = 'idle'
+    } else {
+      serverStatus.value = data.available ? 'online' : 'offline'
+    }
+  } catch (e) {
+    if (seq !== serverCheckSeq || !visible.value) return
+    serverStatus.value = 'offline'
+    serverStatusInfo.value = { reason: 'Не удалось выполнить проверку сервера' }
+  }
+}
+
+const serverButtonSeverity = computed(() => {
+  if (serverStatus.value === 'online') return 'success'
+  if (serverStatus.value === 'offline') return 'danger'
+  return 'secondary'
+})
+
+const serverButtonOutlined = computed(() => {
+  return serverStatus.value !== 'online' && serverStatus.value !== 'offline'
+})
+
+const serverButtonIcon = computed(() => {
+  if (serverStatus.value === 'checking') return 'pi pi-spin pi-spinner'
+  if (serverStatus.value === 'offline') return 'pi pi-exclamation-triangle'
+  return 'pi pi-external-link'
+})
+
+const serverButtonTooltip = computed(() => {
+  if (serverStatus.value === 'checking') {
+    return 'Проверка доступности сервера...'
+  }
+  if (serverStatus.value === 'online') {
+    const details = []
+    if (serverStatusInfo.value?.reason) details.push(serverStatusInfo.value.reason)
+    if (serverStatusInfo.value?.latency_ms != null) details.push(`${serverStatusInfo.value.latency_ms} мс`)
+    const suffix = details.length ? ` (${details.join(', ')})` : ''
+    return `Сервер доступен${suffix} — открыть Server и скопировать пароль администратора`
+  }
+  if (serverStatus.value === 'offline') {
+    const reason = serverStatusInfo.value?.reason || 'Нет ответа'
+    return `Сервер недоступен: ${reason} — нажмите, чтобы открыть Server`
+  }
+  return 'Открыть Server и скопировать пароль администратора'
+})
 const showPassGen = ref(false)
 const showCityModal = ref(false)
 const showDepartmentModal = ref(false)
@@ -1785,10 +1859,12 @@ const loadCompany = async (id) => {
   loading.value = true
   isEditing.value = false
   isCopyMode.value = false
+  resetServerStatus()
   try {
     const res = await companiesApi.getCompany(id)
     company.value = res.data
     loadCompanyRegisters(id)
+    checkServerAvailability(res.data)
   } catch (err) {
     toast.add({ severity: 'error', summary: 'Ошибка', detail: 'Не удалось загрузить данные заведения', life: 3000 })
   } finally {
@@ -1962,6 +2038,7 @@ const saveEdit = async () => {
     company.value = res.data
     isCopyMode.value = false
     isEditing.value = false
+    checkServerAvailability(res.data)
     emit('updated')
   } catch (err) {
     const errorMsg = err.response?.data ? (typeof err.response.data === 'object' ? JSON.stringify(err.response.data) : err.response.data) : err.message
