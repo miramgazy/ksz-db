@@ -16,9 +16,11 @@
             {{ modalTitle }}
           </h3>
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 m-0 truncate">
-            {{ company?.place_name || 'Заведение' }}
+            {{ company?.place_name || 'Новое заведение' }}
             <span v-if="company?.licence_type" class="text-slate-400"> • </span>
             <span v-if="company?.licence_type" class="font-medium text-slate-600 dark:text-slate-300">{{ company.licence_type }}</span>
+            <span v-if="company?.server_name && actionType === 'manual'" class="text-slate-400"> • </span>
+            <span v-if="company?.server_name && actionType === 'manual'" class="font-mono text-slate-600 dark:text-slate-300">{{ company.server_name }}</span>
           </p>
         </div>
       </div>
@@ -126,7 +128,7 @@
     </div>
 
     <template #footer>
-      <div class="flex items-center justify-end gap-2 w-full">
+      <div class="flex items-center justify-end gap-2 flex-wrap w-full">
         <Button
           label="Отмена"
           severity="secondary"
@@ -135,12 +137,22 @@
           @click="handleCancel"
         />
         <Button
+          v-if="actionType === 'manual' && company?.id"
+          label="Обновить лицензию"
+          icon="pi pi-sync"
+          severity="warn"
+          outlined
+          size="small"
+          :disabled="!canSubmit"
+          @click="handleSubmit('license')"
+        />
+        <Button
           :label="submitButtonLabel"
           :icon="actionType === 'license' ? 'pi pi-sync' : 'pi pi-play'"
           severity="primary"
           size="small"
           :disabled="!canSubmit"
-          @click="handleSubmit"
+          @click="handleSubmit(actionType === 'license' ? 'license' : 'backoffice')"
         />
       </div>
     </template>
@@ -191,6 +203,9 @@ const loadedFromSession = ref(false)
 const loginInputRef = ref(null)
 
 const modalTitle = computed(() => {
+  if (props.actionType === 'manual') {
+    return 'Технический доступ'
+  }
   return props.actionType === 'license'
     ? 'Обновление лицензии — Технический доступ'
     : 'Запуск BackOffice — Технический доступ'
@@ -207,7 +222,7 @@ const canSubmit = computed(() => {
 watch(() => props.modelValue, async (isOpen) => {
   if (isOpen) {
     showPassword.value = false
-    const cached = getTechAccessCredentials(props.company?.id)
+    const cached = getTechAccessCredentials(props.company)
     if (cached && (cached.login || cached.password)) {
       login.value = cached.login
       password.value = cached.password
@@ -267,8 +282,8 @@ const openPartnersPortal = async () => {
 }
 
 const handleClearSession = () => {
-  if (props.company?.id) {
-    clearTechAccessCredentials(props.company.id)
+  if (props.company) {
+    clearTechAccessCredentials(props.company)
   }
   login.value = ''
   password.value = ''
@@ -280,14 +295,19 @@ const handleCancel = () => {
   emit('cancel')
 }
 
-const handleSubmit = () => {
+const handleSubmit = (selectedAction = null) => {
   if (!canSubmit.value) return
+  const resolvedAction = typeof selectedAction === 'string'
+    ? selectedAction
+    : (props.actionType === 'license' ? 'license' : 'backoffice')
+
   const creds = {
     login: login.value.trim(),
     password: password.value,
+    action: resolvedAction,
   }
-  if (props.company?.id) {
-    saveTechAccessCredentials(props.company.id, creds)
+  if (props.company) {
+    saveTechAccessCredentials(props.company, creds)
   }
   visible.value = false
   emit('confirm', creds)

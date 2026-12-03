@@ -21,14 +21,25 @@ const writeStore = (map) => {
   }
 }
 
+const resolveCacheKey = (companyOrId) => {
+  if (!companyOrId) return ''
+  if (typeof companyOrId === 'object') {
+    if (companyOrId.id) return String(companyOrId.id)
+    const srv = (companyOrId.server_name || '').trim().toLowerCase()
+    return srv ? `server:${srv}` : ''
+  }
+  return String(companyOrId)
+}
+
 /**
  * Returns temporarily cached technical access credentials for a company in this browser session.
  * Never persisted to the database.
  */
-export const getTechAccessCredentials = (companyId) => {
-  if (!companyId) return null
+export const getTechAccessCredentials = (companyOrId) => {
+  const key = resolveCacheKey(companyOrId)
+  if (!key) return null
   const store = readStore()
-  const entry = store[String(companyId)]
+  const entry = store[key]
   if (!entry || (!entry.login && !entry.password)) return null
   return {
     login: entry.login || '',
@@ -37,10 +48,11 @@ export const getTechAccessCredentials = (companyId) => {
   }
 }
 
-export const saveTechAccessCredentials = (companyId, { login, password }) => {
-  if (!companyId) return
+export const saveTechAccessCredentials = (companyOrId, { login, password }) => {
+  const key = resolveCacheKey(companyOrId)
+  if (!key) return
   const store = readStore()
-  store[String(companyId)] = {
+  store[key] = {
     login: (login || '').trim(),
     password: password || '',
     savedAt: new Date().toISOString(),
@@ -48,10 +60,11 @@ export const saveTechAccessCredentials = (companyId, { login, password }) => {
   writeStore(store)
 }
 
-export const clearTechAccessCredentials = (companyId) => {
-  if (!companyId) return
+export const clearTechAccessCredentials = (companyOrId) => {
+  const key = resolveCacheKey(companyOrId)
+  if (!key) return
   const store = readStore()
-  delete store[String(companyId)]
+  delete store[key]
   writeStore(store)
 }
 

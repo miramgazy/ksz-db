@@ -562,28 +562,57 @@
           />
         </div>
 
-        <!-- Parent Chain selector if RMS -->
-        <div v-if="editForm.node_type === 'RMS'" class="col-span-1 md:col-span-2 p-3 bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-xl">
-          <label class="block text-xs font-bold text-blue-900 dark:text-blue-300 uppercase mb-1">
-            Привязать к сети (Chain)
-          </label>
-          <Select
-            v-model="editForm.parent_chain"
-            :options="chainsList"
-            optionLabel="place_name"
-            optionValue="id"
-            placeholder="Выберите головную организацию (или оставьте пустым для одиночного заведения)"
-            showClear
-            filter
-            class="w-full text-xs"
+        <!-- Parent Chain selector (RMS) + Technical Access Button -->
+        <div
+          v-if="editForm.node_type === 'RMS' || editForm.software_type !== 'ROSTA'"
+          class="col-span-1 md:col-span-2 flex flex-col sm:flex-row items-stretch gap-3"
+        >
+          <div
+            v-if="editForm.node_type === 'RMS'"
+            class="flex-1 min-w-0 p-3 bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-xl"
           >
-            <template #option="{ option }">
-              <div class="flex justify-between items-center w-full">
-                <span class="font-semibold">{{ option.place_name }}</span>
-                <span class="text-xs text-slate-400 font-mono">{{ option.city || '' }} ({{ option.branches_count || 0 }} филиалов)</span>
-              </div>
-            </template>
-          </Select>
+            <label class="block text-xs font-bold text-blue-900 dark:text-blue-300 uppercase mb-1">
+              Привязать к сети (Chain)
+            </label>
+            <Select
+              v-model="editForm.parent_chain"
+              :options="chainsList"
+              optionLabel="place_name"
+              optionValue="id"
+              placeholder="Выберите головную организацию (или оставьте пустым для одиночного заведения)"
+              showClear
+              filter
+              class="w-full text-xs"
+            >
+              <template #option="{ option }">
+                <div class="flex justify-between items-center w-full">
+                  <span class="font-semibold">{{ option.place_name }}</span>
+                  <span class="text-xs text-slate-400 font-mono">{{ option.city || '' }} ({{ option.branches_count || 0 }} филиалов)</span>
+                </div>
+              </template>
+            </Select>
+          </div>
+
+          <div
+            v-if="editForm.software_type !== 'ROSTA'"
+            class="flex items-center p-3 bg-amber-50/50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 rounded-xl shrink-0"
+            :class="editForm.node_type !== 'RMS' ? 'w-full justify-between gap-3' : 'justify-center'"
+          >
+            <span v-if="editForm.node_type !== 'RMS'" class="text-xs font-medium text-amber-900 dark:text-amber-200">
+              Подключение через временный доступ Partners Portal
+            </span>
+            <Button
+              type="button"
+              label="Технический доступ"
+              icon="pi pi-key"
+              severity="warn"
+              outlined
+              size="small"
+              class="whitespace-nowrap"
+              title="Открыть окно технического доступа (требуется заполненный адрес сервера)"
+              @click="handleOpenFormTechAccess"
+            />
+          </div>
         </div>
 
         <div>
@@ -1200,7 +1229,7 @@
     <!-- Technical Access Credentials Modal -->
     <TechAccessModal
       v-model="showTechAccessModal"
-      :company="company"
+      :company="techAccessCompany"
       :action-type="techAccessActionType"
       @confirm="onTechAccessConfirm"
     />
@@ -1945,12 +1974,46 @@ const saveEdit = async () => {
 // Technical Access Modal state
 const showTechAccessModal = ref(false)
 const techAccessActionType = ref('backoffice')
+const techAccessFromForm = ref(false)
+
+const techAccessCompany = computed(() => {
+  if (techAccessFromForm.value) {
+    return {
+      id: (!isCopyMode.value && company.value?.id) ? company.value.id : null,
+      place_name: editForm.value.place_name?.trim() || company.value?.place_name || 'Новое заведение',
+      licence_type: editForm.value.licence_type || '',
+      uid: editForm.value.uid?.trim() || '',
+      server_name: editForm.value.server_name?.trim() || '',
+      port_number: editForm.value.port_number?.trim() || '443',
+      status: editForm.value.status,
+    }
+  }
+  return company.value
+})
+
+const handleOpenFormTechAccess = () => {
+  const serverName = (editForm.value.server_name || '').trim()
+  if (!serverName) {
+    toast.add({
+      severity: 'warn',
+      summary: 'Не указан адрес сервера',
+      detail: 'Заполните поле «Сервер / IP» перед использованием технического доступа.',
+      life: 3500,
+    })
+    return
+  }
+  techAccessFromForm.value = true
+  techAccessActionType.value = 'manual'
+  showTechAccessModal.value = true
+}
 
 const onTechAccessConfirm = async (creds) => {
-  if (techAccessActionType.value === 'license') {
-    await executeLaunchLicense(creds)
+  const action = creds?.action || (techAccessActionType.value === 'license' ? 'license' : 'backoffice')
+  const targetOverride = techAccessFromForm.value ? techAccessCompany.value : null
+  if (action === 'license') {
+    await executeLaunchLicense(creds, targetOverride)
   } else {
-    await executeLaunchBackoffice(creds)
+    await executeLaunchBackoffice(creds, targetOverride)
   }
 }
 
@@ -1963,6 +2026,7 @@ const handleLaunchBackoffice = async () => {
   }
 
   if (c.requires_tech_access) {
+    techAccessFromForm.value = false
     techAccessActionType.value = 'backoffice'
     showTechAccessModal.value = true
     return
@@ -1971,8 +2035,8 @@ const handleLaunchBackoffice = async () => {
   await executeLaunchBackoffice()
 }
 
-const executeLaunchBackoffice = async (overrideCreds = null) => {
-  const c = company.value
+const executeLaunchBackoffice = async (overrideCreds = null, targetOverride = null) => {
+  const c = targetOverride || company.value
   if (!c?.server_name) return
 
   let clearbatUrl = ''
@@ -2071,6 +2135,7 @@ const handleLaunchLicense = async () => {
   }
 
   if (c.requires_tech_access) {
+    techAccessFromForm.value = false
     techAccessActionType.value = 'license'
     showTechAccessModal.value = true
     return
@@ -2079,8 +2144,8 @@ const handleLaunchLicense = async () => {
   await executeLaunchLicense()
 }
 
-const executeLaunchLicense = async (overrideCreds = null) => {
-  const c = company.value
+const executeLaunchLicense = async (overrideCreds = null, targetOverride = null) => {
+  const c = targetOverride || company.value
   if (!c) return
 
   let licenseUrl = ''
