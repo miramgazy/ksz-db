@@ -322,8 +322,15 @@
         <div class="p-3 bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg flex items-center justify-between">
           <div>
             <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">Лицензия & Версия:</div>
-            <div class="mt-0.5 font-semibold text-slate-800 dark:text-slate-100">
-              {{ company.licence_type || '—' }} • {{ company.iiko_version || '—' }}
+            <div class="mt-0.5 font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 flex-wrap">
+              <span>{{ company.licence_type || '—' }}</span>
+              <i
+                v-if="company.requires_tech_access"
+                class="pi pi-key text-[10px] text-slate-400 dark:text-slate-500 cursor-help"
+                title="Требуется технический доступ (Partners Portal)"
+              ></i>
+              <span>•</span>
+              <span>{{ company.iiko_version || '—' }}</span>
             </div>
           </div>
           <Button
@@ -1021,7 +1028,7 @@
     />
     <LicenceTypeManagementModal
       v-model="showLicenceTypeModal"
-      @updated="loadLicenceTypes"
+      @updated="onLicenceTypesUpdated"
     />
     <DepartmentManagementModal
       v-model="showDepartmentModal"
@@ -1190,6 +1197,14 @@
       @reload="handleLicenseReloadFromDb"
     />
 
+    <!-- Technical Access Credentials Modal -->
+    <TechAccessModal
+      v-model="showTechAccessModal"
+      :company="company"
+      :action-type="techAccessActionType"
+      @confirm="onTechAccessConfirm"
+    />
+
     <!-- Chain Cascade Action Confirmation Dialog -->
     <Dialog
       v-model:visible="showCascadeConfirmDialog"
@@ -1274,6 +1289,8 @@ import LicenceTypeManagementModal from './LicenceTypeManagementModal.vue'
 import AnydeskVersionSelectModal from './AnydeskVersionSelectModal.vue'
 import CompanyLicenseDialog from './CompanyLicenseDialog.vue'
 import WebkassaRegisterModal from './WebkassaRegisterModal.vue'
+import TechAccessModal from './TechAccessModal.vue'
+import { buildClearbatUrl, buildLicenseUrl } from '../utils/techAccess'
 import { webkassaApi } from '../api/webkassa'
 import {
   getDaysRemaining,
@@ -1665,8 +1682,25 @@ const loadBusinessTypes = async () => {
 const loadLicenceTypes = async () => {
   try {
     const res = await licenceTypesApi.getLicenceTypes({ page_size: 200 })
-    licenceTypesList.value = (res.data.results || res.data).map(l => l.name)
-  } catch (e) {}
+    const items = res.data.results || res.data
+    licenceTypesList.value = items.map(l => l.name)
+    return items
+  } catch (e) {
+    return []
+  }
+}
+
+const onLicenceTypesUpdated = async () => {
+  const items = await loadLicenceTypes()
+  if (company.value?.licence_type && Array.isArray(items)) {
+    const matched = items.find(
+      l => l.name?.trim().toLowerCase() === company.value.licence_type.trim().toLowerCase()
+    )
+    if (matched) {
+      company.value.requires_tech_access = !!matched.requires_tech_access
+    }
+  }
+  emit('updated', company.value)
 }
 
 const loadIikoVersions = async () => {
@@ -1908,27 +1942,65 @@ const saveEdit = async () => {
   }
 }
 
+// Technical Access Modal state
+const showTechAccessModal = ref(false)
+const techAccessActionType = ref('backoffice')
+
+const onTechAccessConfirm = async (creds) => {
+  if (techAccessActionType.value === 'license') {
+    await executeLaunchLicense(creds)
+  } else {
+    await executeLaunchBackoffice(creds)
+  }
+}
+
 // Handlers for Operational Launch
 const handleLaunchBackoffice = async () => {
   const c = company.value
-  if (!c.server_name) {
+  if (!c?.server_name) {
     toast.add({ severity: 'warn', summary: 'Внимание', detail: 'Адрес сервера не указан', life: 3000 })
     return
   }
 
+  if (c.requires_tech_access) {
+    techAccessActionType.value = 'backoffice'
+    showTechAccessModal.value = true
+    return
+  }
+
+  await executeLaunchBackoffice()
+}
+
+const executeLaunchBackoffice = async (overrideCreds = null) => {
+  const c = company.value
+  if (!c?.server_name) return
+
   let clearbatUrl = ''
+  let login = c.system_admin_name || 'iikoadm'
   let plainPass = c.system_admin_password || ''
-  try {
-    const p = await companiesApi.getClearbatParams(c.id)
-    clearbatUrl = p.data.clearbat_url
-    if (p.data && p.data.password) plainPass = p.data.password
-  } catch (e) {}
+
+  if (overrideCreds) {
+    login = overrideCreds.login
+    plainPass = overrideCreds.password
+    clearbatUrl = buildClearbatUrl({
+      server: c.server_name,
+      port: c.port_number || '443',
+      login,
+      password: plainPass,
+    })
+  } else {
+    try {
+      const p = await companiesApi.getClearbatParams(c.id)
+      clearbatUrl = p.data.clearbat_url
+      if (p.data && p.data.password) plainPass = p.data.password
+    } catch (e) {}
+  }
 
   if (companionStore.isOnline) {
     companionStore.launchBackoffice({
       server: c.server_name,
       port: c.port_number || '443',
-      login: c.system_admin_name || 'iikoadm',
+      login,
       password: plainPass,
       clearbatUrl,
     })
@@ -1939,7 +2011,7 @@ const handleLaunchBackoffice = async () => {
   toast.add({
     severity: 'info',
     summary: 'Запуск BackOffice',
-    detail: 'Запрос на открытие отправлен...',
+    detail: overrideCreds ? 'Запрос на открытие отправлен с временным тех. доступом...' : 'Запрос на открытие отправлен...',
     life: 2500,
   })
 }
@@ -1998,13 +2070,39 @@ const handleLaunchLicense = async () => {
     return
   }
 
+  if (c.requires_tech_access) {
+    techAccessActionType.value = 'license'
+    showTechAccessModal.value = true
+    return
+  }
+
+  await executeLaunchLicense()
+}
+
+const executeLaunchLicense = async (overrideCreds = null) => {
+  const c = company.value
+  if (!c) return
+
   let licenseUrl = ''
+  let login = c.system_admin_name || 'iikoadm'
   let plainPass = c.system_admin_password || ''
-  try {
-    const p = await companiesApi.getClearbatParams(c.id)
-    licenseUrl = p.data.license_url
-    if (p.data && p.data.password) plainPass = p.data.password
-  } catch (e) {}
+
+  if (overrideCreds) {
+    login = overrideCreds.login
+    plainPass = overrideCreds.password
+    licenseUrl = buildLicenseUrl({
+      server: c.server_name,
+      port: c.port_number || '443',
+      login,
+      password: plainPass,
+    })
+  } else {
+    try {
+      const p = await companiesApi.getClearbatParams(c.id)
+      licenseUrl = p.data.license_url
+      if (p.data && p.data.password) plainPass = p.data.password
+    } catch (e) {}
+  }
 
   if (companionStore.isOnline) {
     updatingLicense.value = true
@@ -2012,7 +2110,9 @@ const handleLaunchLicense = async () => {
     toast.add({
       severity: 'info',
       summary: 'Обновление лицензии',
-      detail: 'Запрос отправлен в ClearBat. Ожидание ответа сервера iiko...',
+      detail: overrideCreds
+        ? 'Запрос отправлен в ClearBat с временным тех. доступом. Ожидание ответа сервера iiko...'
+        : 'Запрос отправлен в ClearBat. Ожидание ответа сервера iiko...',
       life: 4000,
     })
 
@@ -2021,7 +2121,7 @@ const handleLaunchLicense = async () => {
         company_id: c.id,
         server: c.server_name,
         port: c.port_number || '443',
-        login: c.system_admin_name || 'iikoadm',
+        login,
         password: plainPass,
         place_name: c.place_name,
         licenseUrl,

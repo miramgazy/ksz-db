@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Company, AnydeskStation, IikoDistribution, QuickAnydeskHistory
+from .models import Company, AnydeskStation, IikoDistribution, QuickAnydeskHistory, LicenceType
 
 class AnydeskStationInline(admin.TabularInline):
     model = AnydeskStation
@@ -28,3 +28,9 @@ class QuickAnydeskHistoryAdmin(admin.ModelAdmin):
     list_display = ('id', 'anydesk_id', 'company_name', 'updated_at', 'created_at')
     search_fields = ('anydesk_id', 'company_name')
     ordering = ('-updated_at',)
+
+@admin.register(LicenceType)
+class LicenceTypeAdmin(admin.ModelAdmin):
+    list_display = ('id', 'name', 'requires_tech_access', 'created_at')
+    list_filter = ('requires_tech_access',)
+    search_fields = ('name',)

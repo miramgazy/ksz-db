@@ -31,6 +31,7 @@ class BusinessType(models.Model):
 
 class LicenceType(models.Model):
     name = models.CharField(max_length=100, unique=True, verbose_name='Тип лицензии')
+    requires_tech_access = models.BooleanField(default=False, verbose_name='Технический доступ')
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='Дата добавления')
 
     class Meta:

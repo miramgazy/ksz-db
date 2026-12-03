@@ -746,9 +746,16 @@
               </div>
             </template>
             <template #body="{ data }">
-              <span class="text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                {{ data.licence_type || (data.software_type === 'ROSTA' ? 'Rosta' : '—') }}
-              </span>
+              <div class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span class="text-xs font-medium text-slate-700 dark:text-slate-200">
+                  {{ data.licence_type || (data.software_type === 'ROSTA' ? 'Rosta' : '—') }}
+                </span>
+                <i
+                  v-if="data.requires_tech_access"
+                  class="pi pi-key text-[10px] text-slate-400 dark:text-slate-500 cursor-help"
+                  title="Требуется технический доступ (Partners Portal)"
+                ></i>
+              </div>
             </template>
           </Column>
 
@@ -951,6 +958,14 @@
       :as-drawer="true"
       @refresh="handleLaunchLicenseFromTable"
       @reload="handleLicenseReloadFromTable"
+    />
+
+    <!-- Technical Access Credentials Modal -->
+    <TechAccessModal
+      v-model="showTechAccessModal"
+      :company="techAccessCompany"
+      :action-type="techAccessActionType"
+      @confirm="onTechAccessConfirm"
     />
 
     <!-- Quick Anydesk Launch Modal -->
@@ -1454,6 +1469,8 @@ import CompanyDetailDrawer from '../components/CompanyDetailDrawer.vue'
 import AnydeskVersionSelectModal from '../components/AnydeskVersionSelectModal.vue'
 import AnydeskRegistryModal from '../components/AnydeskRegistryModal.vue'
 import CompanyLicenseDialog from '../components/CompanyLicenseDialog.vue'
+import TechAccessModal from '../components/TechAccessModal.vue'
+import { buildClearbatUrl, buildLicenseUrl } from '../utils/techAccess'
 import { anydeskApi } from '../api/anydesk'
 import { matchesSmartSearch, convertKazakhToDigits } from '../utils/keyboard'
 import {
@@ -1931,6 +1948,21 @@ const handleLicenseReloadFromTable = (freshCompany) => {
   }
 }
 
+// Technical Access Modal state
+const showTechAccessModal = ref(false)
+const techAccessCompany = ref(null)
+const techAccessActionType = ref('backoffice')
+
+const onTechAccessConfirm = async (creds) => {
+  const target = techAccessCompany.value
+  if (!target) return
+  if (techAccessActionType.value === 'license') {
+    await executeLaunchLicenseFromTable(creds)
+  } else {
+    await executeQuickLaunchBackoffice(target, creds)
+  }
+}
+
 const handleLaunchLicenseFromTable = async () => {
   const c = selectedCompanyForLicense.value
   if (!c) return
@@ -1946,13 +1978,40 @@ const handleLaunchLicenseFromTable = async () => {
     return
   }
 
+  if (c.requires_tech_access) {
+    techAccessCompany.value = c
+    techAccessActionType.value = 'license'
+    showTechAccessModal.value = true
+    return
+  }
+
+  await executeLaunchLicenseFromTable()
+}
+
+const executeLaunchLicenseFromTable = async (overrideCreds = null) => {
+  const c = selectedCompanyForLicense.value
+  if (!c) return
+
   let licenseUrl = ''
+  let login = c.system_admin_name || 'iikoadm'
   let plainPass = c.system_admin_password || ''
-  try {
-    const p = await companiesApi.getClearbatParams(c.id)
-    licenseUrl = p.data.license_url
-    if (p.data && p.data.password) plainPass = p.data.password
-  } catch (e) {}
+
+  if (overrideCreds) {
+    login = overrideCreds.login
+    plainPass = overrideCreds.password
+    licenseUrl = buildLicenseUrl({
+      server: c.server_name,
+      port: c.port_number || '443',
+      login,
+      password: plainPass,
+    })
+  } else {
+    try {
+      const p = await companiesApi.getClearbatParams(c.id)
+      licenseUrl = p.data.license_url
+      if (p.data && p.data.password) plainPass = p.data.password
+    } catch (e) {}
+  }
 
   if (companionStore.isOnline) {
     updatingLicense.value = true
@@ -1960,7 +2019,9 @@ const handleLaunchLicenseFromTable = async () => {
     toast.add({
       severity: 'info',
       summary: 'Обновление лицензии',
-      detail: 'Запрос отправлен в ClearBat. Ожидание ответа сервера iiko...',
+      detail: overrideCreds
+        ? 'Запрос отправлен в ClearBat с временным тех. доступом. Ожидание ответа сервера iiko...'
+        : 'Запрос отправлен в ClearBat. Ожидание ответа сервера iiko...',
       life: 4000,
     })
 
@@ -1969,7 +2030,7 @@ const handleLaunchLicenseFromTable = async () => {
         company_id: c.id,
         server: c.server_name,
         port: c.port_number || '443',
-        login: c.system_admin_name || 'iikoadm',
+        login,
         password: plainPass,
         place_name: c.place_name,
         licenseUrl,
@@ -2650,24 +2711,55 @@ const openCreateCompany = () => {
 }
 
 const quickLaunchBackoffice = async (company) => {
+  if (!company?.server_name) {
+    toast.add({ severity: 'warn', summary: 'Внимание', detail: 'Адрес сервера не указан', life: 3000 })
+    return
+  }
+
+  if (company.requires_tech_access) {
+    techAccessCompany.value = company
+    techAccessActionType.value = 'backoffice'
+    showTechAccessModal.value = true
+    return
+  }
+
+  await executeQuickLaunchBackoffice(company)
+}
+
+const executeQuickLaunchBackoffice = async (company, overrideCreds = null) => {
   let clearbatUrl = ''
-  try {
-    const p = await companiesApi.getClearbatParams(company.id)
-    clearbatUrl = p.data.clearbat_url
-  } catch (e) {}
+  let login = company.system_admin_name || 'iikoadm'
+  let password = company.system_admin_password || ''
+
+  if (overrideCreds) {
+    login = overrideCreds.login
+    password = overrideCreds.password
+    clearbatUrl = buildClearbatUrl({
+      server: company.server_name,
+      port: company.port_number || '443',
+      login,
+      password,
+    })
+  } else {
+    try {
+      const p = await companiesApi.getClearbatParams(company.id)
+      clearbatUrl = p.data.clearbat_url
+      if (p.data && p.data.password) password = p.data.password
+    } catch (e) {}
+  }
 
   const res = await companionStore.launchBackoffice({
     server: company.server_name,
     port: company.port_number || '443',
-    login: company.system_admin_name || 'iikoadm',
-    password: company.system_admin_password || '',
+    login,
+    password,
     clearbatUrl,
   })
 
   toast.add({
     severity: res.success ? 'success' : 'warn',
     summary: 'BackOffice',
-    detail: res.message,
+    detail: overrideCreds && res.success ? `${res.message} (временный тех. доступ)` : res.message,
     life: 3000,
   })
 }

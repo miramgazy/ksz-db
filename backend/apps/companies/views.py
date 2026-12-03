@@ -274,6 +274,15 @@ class CompanyViewSet(viewsets.ModelViewSet):
             return CompanyListSerializer
         return CompanyDetailSerializer
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context['tech_access_licence_types'] = {
+            name.strip().lower()
+            for name in LicenceType.objects.filter(requires_tech_access=True).values_list('name', flat=True)
+            if name
+        }
+        return context
+
     @action(detail=False, methods=['get'])
     def chains(self, request):
         """

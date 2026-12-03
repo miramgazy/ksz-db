@@ -18,7 +18,7 @@ class BusinessTypeSerializer(serializers.ModelSerializer):
 class LicenceTypeSerializer(serializers.ModelSerializer):
     class Meta:
         model = LicenceType
-        fields = ('id', 'name', 'created_at')
+        fields = ('id', 'name', 'requires_tech_access', 'created_at')
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -182,6 +182,7 @@ class CompanyListSerializer(CompanyWebkassaMixin, serializers.ModelSerializer):
     webkassa_expires_at = serializers.SerializerMethodField()
     webkassa_registers = serializers.SerializerMethodField()
     updated_by_name = serializers.SerializerMethodField()
+    requires_tech_access = serializers.SerializerMethodField()
 
     def get_branches_count(self, obj):
         return obj.branches.filter(status=True).count()
@@ -192,14 +193,14 @@ class CompanyListSerializer(CompanyWebkassaMixin, serializers.ModelSerializer):
             'id', 'software_type', 'node_type', 'parent_chain', 'parent_chain_name',
             'branches_count', 'place_name', 'company_name', 'bin', 'cabinet_name',
             'crm_id', 'uid', 'system_admin_name', 'system_admin_password',
-            'business_type', 'licence_type', 'iiko_version',
+            'business_type', 'licence_type', 'requires_tech_access', 'iiko_version',
             'server_name', 'port_number', 'city', 'department', 'status', 'deactivation_date', 'deactivation_comment',
             'iiko_rosta', 'sort_number', 'no_ip', 'helpdesk_its', 'its_expires_at', 'its_days_remaining', 'its_cost', 'iiko_web_address',
             'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers',
             'license_data', 'license_updated_at', 'last_license_error',
             'stations_count', 'anydesk_stations', 'distribution_link', 'created_at', 'updated_at', 'updated_by_name'
         )
-        read_only_fields = ('its_cost', 'its_days_remaining', 'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers')
+        read_only_fields = ('its_cost', 'its_days_remaining', 'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers', 'requires_tech_access')
 
     def to_representation(self, instance):
         ret = super().to_representation(instance)
@@ -234,6 +235,15 @@ class CompanyListSerializer(CompanyWebkassaMixin, serializers.ModelSerializer):
             return None
         return obj.updated_by.full_name or obj.updated_by.username
 
+    def get_requires_tech_access(self, obj):
+        lt = (obj.licence_type or '').strip()
+        if not lt:
+            return False
+        tech_types = self.context.get('tech_access_licence_types')
+        if tech_types is not None:
+            return lt.lower() in tech_types
+        return LicenceType.objects.filter(name__iexact=lt, requires_tech_access=True).exists()
+
 
 class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer):
     anydesk_stations = AnydeskStationSerializer(many=True, read_only=True)
@@ -248,6 +258,7 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
     webkassa_expires_at = serializers.SerializerMethodField()
     webkassa_registers = serializers.SerializerMethodField()
     updated_by_name = serializers.SerializerMethodField()
+    requires_tech_access = serializers.SerializerMethodField()
     its_cost = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True, read_only=True)
 
     def to_internal_value(self, data):
@@ -266,14 +277,14 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
             'id', 'software_type', 'node_type', 'parent_chain', 'parent_chain_name',
             'branches_count', 'place_name', 'company_name', 'bin', 'cabinet_name',
             'crm_id', 'uid', 'system_admin_name', 'system_admin_password',
-            'business_type', 'licence_type', 'iiko_version',
+            'business_type', 'licence_type', 'requires_tech_access', 'iiko_version',
             'server_name', 'port_number', 'image_link', 'no_ip',
             'iiko_rosta', 'sort_number', 'helpdesk_its', 'its_expires_at', 'its_days_remaining', 'its_cost', 'city', 'department',
             'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers',
             'status', 'deactivation_date', 'deactivation_comment', 'iiko_web_address', 'license_data', 'license_updated_at', 'last_license_error', 'anydesk_stations', 'company_services',
             'distribution_link', 'created_at', 'updated_at', 'updated_by_name'
         )
-        read_only_fields = ('its_cost', 'its_days_remaining', 'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers')
+        read_only_fields = ('its_cost', 'its_days_remaining', 'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers', 'requires_tech_access')
 
     def to_representation(self, instance):
         ret = super().to_representation(instance)
@@ -305,6 +316,15 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
         if not obj.updated_by:
             return None
         return obj.updated_by.full_name or obj.updated_by.username
+
+    def get_requires_tech_access(self, obj):
+        lt = (obj.licence_type or '').strip()
+        if not lt:
+            return False
+        tech_types = self.context.get('tech_access_licence_types')
+        if tech_types is not None:
+            return lt.lower() in tech_types
+        return LicenceType.objects.filter(name__iexact=lt, requires_tech_access=True).exists()
 
     def create(self, validated_data):
         password = validated_data.pop('system_admin_password', None)
