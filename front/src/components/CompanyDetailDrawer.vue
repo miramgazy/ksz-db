@@ -160,8 +160,9 @@
             label="Server"
             :icon="serverButtonIcon"
             :severity="serverButtonSeverity"
-            :outlined="serverButtonOutlined"
+            outlined
             size="small"
+            :class="serverButtonClass"
             :title="serverButtonTooltip"
             @click="openServer"
           />
@@ -1463,10 +1464,58 @@ const isCopyMode = ref(false)
 const saving = ref(false)
 const showPassword = ref(false)
 
-// Live background check for iiko Server availability
+// Live background check for iiko Server availability (cached for 6 hours in localStorage)
+const SERVER_STATUS_CACHE_KEY = 'ksz_server_status_cache'
+const SERVER_STATUS_TTL_MS = 6 * 60 * 60 * 1000 // 6 hours
+
 const serverStatus = ref('idle') // 'idle' | 'checking' | 'online' | 'offline'
 const serverStatusInfo = ref(null)
 let serverCheckSeq = 0
+
+const readServerStatusCache = () => {
+  try {
+    const raw = localStorage.getItem(SERVER_STATUS_CACHE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch (e) {
+    return {}
+  }
+}
+
+const getCachedServerStatus = (companyId, targetKey) => {
+  if (!companyId || !targetKey) return null
+  const cache = readServerStatusCache()
+  const entry = cache[String(companyId)]
+  if (!entry || entry.target !== targetKey) return null
+  if (typeof entry.checkedAt !== 'number' || (Date.now() - entry.checkedAt) >= SERVER_STATUS_TTL_MS) {
+    return null
+  }
+  return entry
+}
+
+const saveCachedServerStatus = (companyId, targetKey, status, info) => {
+  if (!companyId || !targetKey) return
+  try {
+    const now = Date.now()
+    const cache = readServerStatusCache()
+    // Prune expired entries older than 6 hours
+    for (const key of Object.keys(cache)) {
+      if (!cache[key]?.checkedAt || (now - cache[key].checkedAt) >= SERVER_STATUS_TTL_MS) {
+        delete cache[key]
+      }
+    }
+    cache[String(companyId)] = {
+      target: targetKey,
+      status,
+      info: { ...(info || {}), checkedAt: now },
+      checkedAt: now,
+    }
+    localStorage.setItem(SERVER_STATUS_CACHE_KEY, JSON.stringify(cache))
+  } catch (e) {
+    // Ignore storage quota errors
+  }
+}
 
 const resetServerStatus = () => {
   serverCheckSeq += 1
@@ -1474,13 +1523,27 @@ const resetServerStatus = () => {
   serverStatusInfo.value = null
 }
 
-const checkServerAvailability = async (comp) => {
+const checkServerAvailability = async (comp, { force = false } = {}) => {
   const seq = ++serverCheckSeq
   serverStatusInfo.value = null
 
-  if (!comp?.id || comp.software_type === 'ROSTA' || !(comp.server_name || '').trim()) {
+  const rawServer = (comp?.server_name || '').trim()
+  if (!comp?.id || comp.software_type === 'ROSTA' || !rawServer) {
     serverStatus.value = 'idle'
     return
+  }
+
+  const port = (comp.port_number || '443').toString().trim() || '443'
+  const targetKey = `${rawServer.toLowerCase()}:${port}`
+
+  // Use cached status if within 6 hours (no request sent)
+  if (!force) {
+    const cached = getCachedServerStatus(comp.id, targetKey)
+    if (cached && (cached.status === 'online' || cached.status === 'offline')) {
+      serverStatus.value = cached.status
+      serverStatusInfo.value = cached.info || { checkedAt: cached.checkedAt }
+      return
+    }
   }
 
   serverStatus.value = 'checking'
@@ -1488,11 +1551,15 @@ const checkServerAvailability = async (comp) => {
     const res = await companiesApi.checkServer(comp.id)
     if (seq !== serverCheckSeq || !visible.value) return
     const data = res.data || {}
-    serverStatusInfo.value = data
+    const checkedAt = Date.now()
     if (data.status === 'unknown') {
       serverStatus.value = 'idle'
+      serverStatusInfo.value = null
     } else {
-      serverStatus.value = data.available ? 'online' : 'offline'
+      const nextStatus = data.available ? 'online' : 'offline'
+      serverStatus.value = nextStatus
+      serverStatusInfo.value = { ...data, checkedAt }
+      saveCachedServerStatus(comp.id, targetKey, nextStatus, data)
     }
   } catch (e) {
     if (seq !== serverCheckSeq || !visible.value) return
@@ -1507,8 +1574,14 @@ const serverButtonSeverity = computed(() => {
   return 'secondary'
 })
 
-const serverButtonOutlined = computed(() => {
-  return serverStatus.value !== 'online' && serverStatus.value !== 'offline'
+const serverButtonClass = computed(() => {
+  if (serverStatus.value === 'online') {
+    return '!bg-transparent !border-emerald-500 dark:!border-emerald-400 !text-emerald-700 dark:!text-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.35),0_0_10px_rgba(16,185,129,0.45)] dark:shadow-[0_0_0_1px_rgba(52,211,153,0.4),0_0_12px_rgba(52,211,153,0.45)] hover:!bg-emerald-50/60 dark:hover:!bg-emerald-950/30 transition-all'
+  }
+  if (serverStatus.value === 'offline') {
+    return '!bg-transparent !border-rose-500 dark:!border-rose-400 !text-rose-700 dark:!text-rose-300 shadow-[0_0_0_1px_rgba(244,63,94,0.35),0_0_10px_rgba(244,63,94,0.45)] dark:shadow-[0_0_0_1px_rgba(251,113,133,0.4),0_0_12px_rgba(251,113,133,0.45)] hover:!bg-rose-50/60 dark:hover:!bg-rose-950/30 transition-all'
+  }
+  return ''
 })
 
 const serverButtonIcon = computed(() => {
@@ -1517,20 +1590,31 @@ const serverButtonIcon = computed(() => {
   return 'pi pi-external-link'
 })
 
+const formatCheckedTime = (ts) => {
+  if (!ts) return ''
+  try {
+    return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+  } catch (e) {
+    return ''
+  }
+}
+
 const serverButtonTooltip = computed(() => {
   if (serverStatus.value === 'checking') {
     return 'Проверка доступности сервера...'
   }
+  const checkedStr = formatCheckedTime(serverStatusInfo.value?.checkedAt)
+  const checkedSuffix = checkedStr ? ` • проверено в ${checkedStr}` : ''
   if (serverStatus.value === 'online') {
     const details = []
     if (serverStatusInfo.value?.reason) details.push(serverStatusInfo.value.reason)
     if (serverStatusInfo.value?.latency_ms != null) details.push(`${serverStatusInfo.value.latency_ms} мс`)
     const suffix = details.length ? ` (${details.join(', ')})` : ''
-    return `Сервер доступен${suffix} — открыть Server и скопировать пароль администратора`
+    return `Сервер доступен${suffix}${checkedSuffix} — открыть Server и скопировать пароль администратора`
   }
   if (serverStatus.value === 'offline') {
     const reason = serverStatusInfo.value?.reason || 'Нет ответа'
-    return `Сервер недоступен: ${reason} — нажмите, чтобы открыть Server`
+    return `Сервер недоступен: ${reason}${checkedSuffix} — нажмите, чтобы открыть Server`
   }
   return 'Открыть Server и скопировать пароль администратора'
 })
