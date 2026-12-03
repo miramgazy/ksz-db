@@ -5,9 +5,15 @@ from apps.companies.models import Company
 
 
 # Matches trailing "ИНН: 123456789012" / "ИИН: ..." / "БИН: ..." / "БИН/ИИН: ..."
-# Supports newlines and spaces between company name and INN/IIN/BIN label.
+# Supports repeated labels ("ИНН: ИНН: 123456789012"), newlines, and spaces.
 STANDARD_BIN_RE = re.compile(
-    r'^(?P<name>.*?)[\s,;/-]*(?:ИНН|ИИН|БИН|БИН\s*/\s*ИИН)\s*:?\s*(?P<bin>\d{12})\s*$',
+    r'^(?P<name>.*?)(?:[\s,;/-]*(?:ИНН|ИИН|БИН|БИН\s*/\s*ИИН)\s*:?\s*)+(?P<bin>\d{12})\s*$',
+    re.IGNORECASE | re.DOTALL,
+)
+
+# Matches trailing dangling empty label ("ТОО «...» ИНН:") when bin is already populated
+TRAILING_EMPTY_LABEL_RE = re.compile(
+    r'^(?P<name>.*?)(?:[\s,;/-]+(?:ИНН|ИИН|БИН|БИН\s*/\s*ИИН)\s*:?)+\s*$',
     re.IGNORECASE | re.DOTALL,
 )
 
@@ -62,6 +68,22 @@ class Command(BaseCommand):
 
             match = STANDARD_BIN_RE.match(raw_name)
             if not match:
+                # Check if company_name ends with a dangling empty "ИНН:" / "ИИН:" / "БИН:" label when bin is already filled
+                dangling = TRAILING_EMPTY_LABEL_RE.match(raw_name)
+                existing_bin = (company.bin or '').strip()
+                if dangling and existing_bin and dangling.group('name').strip():
+                    new_name = dangling.group('name').strip()
+                    preview_rows.append((
+                        company.id,
+                        company.place_name,
+                        raw_name,
+                        new_name,
+                        existing_bin,
+                        existing_bin,
+                    ))
+                    company.company_name = new_name
+                    to_update.append(company)
+                    continue
                 non_standard.append(company)
                 continue
 
