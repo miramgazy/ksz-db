@@ -11,8 +11,14 @@ class PasswordGeneratorView(APIView):
     """
     Generates a cryptographically strong random password.
     Configurable length and character set.
+    Uses only URL-, ClearBat-, XML-, and Windows CMD/SendKeys-safe special symbols.
     """
     permission_classes = (permissions.IsAuthenticated,)
+
+    # Special symbols that NEVER require escaping in URLs, ClearBat (?url=...?password=...),
+    # Windows CMD/.bat, PowerShell/Bash, XML/JSON, or SendKeys.
+    # Excluded unsafe chars: & # % + = ? $ ! * ^ ~ / \ : ; " ' ` < > | ( ) [ ] { }
+    SAFE_SYMBOLS = '@-_.'
 
     def get(self, request):
         try:
@@ -39,8 +45,7 @@ class PasswordGeneratorView(APIView):
             chars += string.digits
             guaranteed.append(secrets.choice(string.digits))
         if include_symbols:
-            # Safe special symbols commonly used in passwords (excluding '&' to prevent CLI/URL split issues)
-            symbols = '!@#$%*()-_=+'
+            symbols = self.SAFE_SYMBOLS
             chars += symbols
             guaranteed.append(secrets.choice(symbols))
 
@@ -50,6 +55,14 @@ class PasswordGeneratorView(APIView):
         remaining_length = max(0, length - len(guaranteed))
         password_chars = guaranteed + [secrets.choice(chars) for _ in range(remaining_length)]
         secrets.SystemRandom().shuffle(password_chars)
+
+        # Avoid starting with '-' so CLI tools never treat the password as a flag
+        if password_chars and password_chars[0] == '-':
+            for idx in range(1, len(password_chars)):
+                if password_chars[idx] != '-':
+                    password_chars[0], password_chars[idx] = password_chars[idx], password_chars[0]
+                    break
+
         password = ''.join(password_chars)
 
         return Response({

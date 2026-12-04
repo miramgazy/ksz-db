@@ -51,51 +51,48 @@
         </label>
         <label class="flex items-center gap-2 cursor-pointer">
           <Checkbox v-model="useSymbols" :binary="true" @change="generate" />
-          <span>Спецсимволы (!@#$)</span>
+          <span>Спецсимволы (@ - _ .)</span>
         </label>
       </div>
+
+      <p v-if="useSymbols" class="text-[11px] text-slate-500 dark:text-slate-400 m-0 flex items-start gap-1.5 leading-snug">
+        <i class="pi pi-shield text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0"></i>
+        <span>Используются только безопасные спецсимволы (<span class="font-mono">@ - _ .</span>), которые не требуют экранирования в ссылках, ClearBat, командной строке и BackOffice.</span>
+      </p>
     </div>
 
     <template #footer>
-      <div class="flex items-center justify-between w-full gap-2 pt-2">
+      <div class="grid grid-cols-2 gap-2.5 w-full pt-2">
         <Button
           label="Обновить"
           icon="pi pi-refresh"
           severity="secondary"
-          text
+          outlined
           size="small"
+          class="w-full justify-center"
           @click="generate"
           title="Сгенерировать другой пароль"
         />
 
-        <div class="flex items-center gap-2">
-          <Button
-            label="Скопировать"
-            :icon="isCopied ? 'pi pi-check' : 'pi pi-copy'"
-            severity="secondary"
-            outlined
-            size="small"
-            @click="copyPassword"
-          />
+        <Button
+          v-if="canSelect"
+          label="Использовать пароль"
+          icon="pi pi-check"
+          severity="primary"
+          size="small"
+          class="w-full justify-center"
+          @click="usePassword"
+        />
 
-          <Button
-            v-if="canSelect"
-            label="Использовать пароль"
-            icon="pi pi-check"
-            severity="primary"
-            size="small"
-            @click="usePassword"
-          />
-
-          <Button
-            v-else
-            label="Скопировать и закрыть"
-            icon="pi pi-check"
-            severity="primary"
-            size="small"
-            @click="copyAndClose"
-          />
-        </div>
+        <Button
+          v-else
+          label="Скопировать и закрыть"
+          icon="pi pi-check"
+          severity="primary"
+          size="small"
+          class="w-full justify-center"
+          @click="copyAndClose"
+        />
       </div>
     </template>
   </Dialog>
@@ -135,6 +132,18 @@ const password = ref('')
 const isCopied = ref(false)
 const toast = useToast()
 
+// Safe special symbols that never need escaping in URLs, ClearBat, Windows CMD/bat, PowerShell/Bash, XML, or SendKeys
+const SAFE_SYMBOLS = '@-_.'
+
+const randomIndex = (max) => {
+  if (window.crypto?.getRandomValues) {
+    const arr = new Uint32Array(1)
+    window.crypto.getRandomValues(arr)
+    return arr[0] % max
+  }
+  return Math.floor(Math.random() * max)
+}
+
 const generate = async () => {
   try {
     const res = await toolsApi.generatePassword({
@@ -146,19 +155,48 @@ const generate = async () => {
     })
     password.value = res.data.password
   } catch (e) {
-    // Client-side fallback (safe symbols without & to prevent URL/cmd issues)
+    // Client-side fallback matching backend safe charset
     let chars = ''
-    if (useUpper.value) chars += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-    if (useLower.value) chars += 'abcdefghijklmnopqrstuvwxyz'
-    if (useDigits.value) chars += '0123456789'
-    if (useSymbols.value) chars += '!@#$%*()-_=+'
+    const guaranteed = []
+    if (useUpper.value) {
+      const set = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+      chars += set
+      guaranteed.push(set.charAt(randomIndex(set.length)))
+    }
+    if (useLower.value) {
+      const set = 'abcdefghijklmnopqrstuvwxyz'
+      chars += set
+      guaranteed.push(set.charAt(randomIndex(set.length)))
+    }
+    if (useDigits.value) {
+      const set = '0123456789'
+      chars += set
+      guaranteed.push(set.charAt(randomIndex(set.length)))
+    }
+    if (useSymbols.value) {
+      chars += SAFE_SYMBOLS
+      guaranteed.push(SAFE_SYMBOLS.charAt(randomIndex(SAFE_SYMBOLS.length)))
+    }
     if (!chars) chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
-    let res = ''
-    for (let i = 0; i < length.value; i++) {
-      res += chars.charAt(Math.floor(Math.random() * chars.length))
+    const remaining = Math.max(0, length.value - guaranteed.length)
+    const result = [...guaranteed]
+    for (let i = 0; i < remaining; i++) {
+      result.push(chars.charAt(randomIndex(chars.length)))
     }
-    password.value = res
+    // Fisher-Yates shuffle
+    for (let i = result.length - 1; i > 0; i--) {
+      const j = randomIndex(i + 1)
+      ;[result[i], result[j]] = [result[j], result[i]]
+    }
+    // Avoid leading '-'
+    if (result[0] === '-') {
+      const idx = result.findIndex((ch) => ch !== '-')
+      if (idx > 0) {
+        ;[result[0], result[idx]] = [result[idx], result[0]]
+      }
+    }
+    password.value = result.join('')
   }
 }
 
