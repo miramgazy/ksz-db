@@ -7,6 +7,9 @@ export const webkassaApi = {
   getRegister(id) {
     return client.get(`/webkassa/registers/${id}/`)
   },
+  createRegister(data) {
+    return client.post('/webkassa/registers/', data)
+  },
   updateRegister(id, data) {
     return client.patch(`/webkassa/registers/${id}/`, data)
   },

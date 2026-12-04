@@ -976,20 +976,32 @@
 
       <!-- WebKassa Cash Registers Section -->
       <div v-if="company?.id && !isEditing" class="pt-4 border-t border-slate-200 dark:border-slate-700">
-        <div class="flex justify-between items-center mb-3">
+        <div class="flex justify-between items-center mb-3 gap-2 flex-wrap">
           <div class="flex items-center gap-2">
             <i class="pi pi-globe text-sky-500 dark:text-sky-400"></i>
             <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
               Кассы WebKassa ({{ companyRegisters.length }})
             </h3>
           </div>
-          <router-link
-            to="/webkassa"
-            class="text-xs text-blue-600 dark:text-blue-400 hover:underline font-semibold flex items-center gap-1"
-          >
-            <span>В реестр WebKassa</span>
-            <i class="pi pi-arrow-right text-[10px]"></i>
-          </router-link>
+          <div class="flex items-center gap-3">
+            <Button
+              v-if="authStore.canEdit"
+              label="Добавить кассу"
+              icon="pi pi-plus"
+              size="small"
+              text
+              severity="primary"
+              class="!py-0.5 !px-2 !text-xs font-semibold"
+              @click="openCreateRegister"
+            />
+            <router-link
+              to="/webkassa"
+              class="text-xs text-blue-600 dark:text-blue-400 hover:underline font-semibold flex items-center gap-1"
+            >
+              <span>В реестр WebKassa</span>
+              <i class="pi pi-arrow-right text-[10px]"></i>
+            </router-link>
+          </div>
         </div>
 
         <div v-if="!companyRegisters.length" class="text-center py-5 bg-slate-50 dark:bg-slate-800/50 rounded-lg text-slate-400 dark:text-slate-500 text-xs">
@@ -1089,7 +1101,8 @@
     <WebkassaRegisterModal
       v-model:visible="showWebkassaRegisterModal"
       :register="selectedWebkassaRegister"
-      @saved="loadCompanyRegisters(company?.id)"
+      :default-company="company"
+      @saved="onWebkassaRegisterSaved"
     />
 
     <!-- Modal for Detailed Connected Services -->
@@ -1930,9 +1943,19 @@ const loadCompanyRegisters = async (cid) => {
   }
 }
 
+const openCreateRegister = () => {
+  selectedWebkassaRegister.value = null
+  showWebkassaRegisterModal.value = true
+}
+
 const openEditRegister = (reg) => {
   selectedWebkassaRegister.value = reg
   showWebkassaRegisterModal.value = true
+}
+
+const onWebkassaRegisterSaved = async () => {
+  await loadCompanyRegisters(company.value?.id)
+  emit('updated')
 }
 
 const getExpirationClass = (days) => {

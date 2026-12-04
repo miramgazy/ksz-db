@@ -43,12 +43,24 @@
             @click="handleRefresh"
           />
 
+          <!-- Create Register Button -->
+          <Button
+            v-if="authStore.canEdit"
+            label="Добавить кассу"
+            icon="pi pi-plus"
+            severity="primary"
+            size="small"
+            class="shadow-xs font-semibold"
+            @click="openCreateRegister"
+          />
+
           <!-- Upload CSV Button -->
           <Button
             v-if="authStore.canEdit"
             label="Загрузить CSV"
             icon="pi pi-upload"
-            severity="primary"
+            severity="secondary"
+            outlined
             size="small"
             class="shadow-xs font-semibold"
             @click="showUploadModal = true"
@@ -996,6 +1008,11 @@ const handleRefresh = async () => {
   toast.add({ severity: 'info', summary: 'Обновлено', detail: 'Данные касс актуализированы', life: 2000 })
 }
 
+const openCreateRegister = () => {
+  selectedRegister.value = null
+  showRegisterModal.value = true
+}
+
 const openRegisterDetails = (register) => {
   selectedRegister.value = register
   showRegisterModal.value = true
@@ -1016,6 +1033,8 @@ const onCsvUploaded = () => {
 const onRegisterSaved = () => {
   loadRegisters()
   loadDashboard()
+  loadCtoList()
+  loadOfdList()
 }
 
 const deleteRegister = (register) => {

@@ -3,52 +3,94 @@
     :visible="visible"
     modal
     dismissableMask
-    :style="{ width: '600px', maxWidth: '95vw' }"
-    :header="register?.serial_number ? `Касса ${register.serial_number}` : 'Информация о кассе'"
+    :style="{ width: '640px', maxWidth: '95vw' }"
+    :header="modalHeader"
     @update:visible="emit('update:visible', $event)"
   >
-    <div v-if="register" class="flex flex-col gap-4 text-xs">
-      <!-- Top info block -->
-      <div class="grid grid-cols-2 gap-2.5 p-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-lg">
+    <div class="flex flex-col gap-4 text-xs">
+      <!-- Main Register Fields -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-lg">
+        <!-- Register Name -->
         <div>
-          <span class="text-slate-400 dark:text-slate-500 font-medium">Название кассы:</span>
-          <div class="font-bold text-slate-800 dark:text-slate-100 text-sm mt-0.5">{{ register.name || '—' }}</div>
+          <label for="wk_name" class="text-slate-500 dark:text-slate-400 font-semibold block mb-1">
+            Название кассы <span class="text-rose-500">*</span>
+          </label>
+          <InputText
+            id="wk_name"
+            v-model="form.name"
+            placeholder="Например: Касса №1 / Бар"
+            class="w-full text-xs"
+          />
         </div>
 
+        <!-- SWK Serial Number -->
         <div>
-          <span class="text-slate-400 dark:text-slate-500 font-medium">SWK Номер:</span>
-          <div class="font-mono font-bold text-blue-600 dark:text-blue-400 text-sm mt-0.5 flex items-center gap-1.5">
-            <span>{{ register.serial_number }}</span>
-            <QuickCopyBtn :text="register.serial_number" label="SWK Номер" />
-          </div>
-        </div>
-
-        <div>
-          <span class="text-slate-400 dark:text-slate-500 font-medium">ЦТО:</span>
-          <div class="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">{{ register.cto || 'Не указано' }}</div>
-        </div>
-
-        <div>
-          <span class="text-slate-400 dark:text-slate-500 font-medium">Статус:</span>
-          <div class="mt-0.5">
-            <Tag
-              :value="register.status || 'Неизвестно'"
-              :severity="register.status === 'Готова к работе' ? 'success' : 'danger'"
-              class="!text-[11px] !px-2 !py-0.5 font-bold"
+          <label for="wk_serial" class="text-slate-500 dark:text-slate-400 font-semibold block mb-1">
+            SWK Номер (заводской) <span class="text-rose-500">*</span>
+          </label>
+          <div class="flex items-center gap-1.5">
+            <InputText
+              id="wk_serial"
+              v-model="form.serial_number"
+              placeholder="Например: SWK00123456"
+              class="w-full font-mono text-xs font-bold"
+            />
+            <QuickCopyBtn
+              v-if="isEditMode && form.serial_number"
+              :text="form.serial_number"
+              label="SWK Номер"
             />
           </div>
         </div>
 
+        <!-- CTO -->
         <div>
-          <span class="text-slate-400 dark:text-slate-500 font-medium">ОФД:</span>
-          <div class="font-medium text-slate-700 dark:text-slate-300 mt-0.5">{{ register.ofd || '—' }}</div>
+          <label class="text-slate-500 dark:text-slate-400 font-semibold block mb-1">
+            Обслуживающее ЦТО
+          </label>
+          <Select
+            v-model="form.cto"
+            :options="ctoOptions"
+            editable
+            placeholder="Выберите или введите ЦТО"
+            class="w-full text-xs"
+          />
         </div>
 
+        <!-- Status -->
         <div>
-          <label for="reg_expires_at_input" class="text-slate-400 dark:text-slate-500 font-medium block">
+          <label class="text-slate-500 dark:text-slate-400 font-semibold block mb-1">
+            Статус кассы
+          </label>
+          <Select
+            v-model="form.status"
+            :options="statusOptions"
+            editable
+            placeholder="Готова к работе"
+            class="w-full text-xs"
+          />
+        </div>
+
+        <!-- OFD -->
+        <div>
+          <label class="text-slate-500 dark:text-slate-400 font-semibold block mb-1">
+            ОФД
+          </label>
+          <Select
+            v-model="form.ofd"
+            :options="ofdOptions"
+            editable
+            placeholder="Выберите или введите ОФД"
+            class="w-full text-xs"
+          />
+        </div>
+
+        <!-- Expiration Date + Quick Renew Presets -->
+        <div>
+          <label for="reg_expires_at_input" class="text-slate-500 dark:text-slate-400 font-semibold block mb-1">
             Срок действия:
           </label>
-          <div class="mt-0.5 flex items-center gap-1.5 flex-wrap">
+          <div class="flex items-center gap-1.5 flex-wrap">
             <input
               id="reg_expires_at_input"
               type="date"
@@ -112,18 +154,36 @@
           </div>
         </div>
 
-        <div class="col-span-2 pt-1 border-t border-slate-200 dark:border-slate-800">
-          <span class="text-slate-400 dark:text-slate-500 font-medium">Организация (БИН):</span>
-          <div class="font-medium text-slate-800 dark:text-slate-200 mt-0.5 flex items-center justify-between gap-2">
-            <span>{{ register.organization || '—' }}</span>
-            <span v-if="register.bin_iin" class="font-mono text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-200 dark:bg-slate-800 px-1.5 py-0.5 rounded">
-              БИН: {{ register.bin_iin }}
-            </span>
+        <!-- Organization & BIN/IIN -->
+        <div class="sm:col-span-2 pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="sm:col-span-2">
+            <label for="wk_org" class="text-slate-500 dark:text-slate-400 font-semibold block mb-1">
+              Организация (из WebKassa)
+            </label>
+            <InputText
+              id="wk_org"
+              v-model="form.organization"
+              placeholder="ИП / ТОО..."
+              class="w-full text-xs"
+            />
+          </div>
+
+          <div>
+            <label for="wk_bin" class="text-slate-500 dark:text-slate-400 font-semibold block mb-1">
+              БИН / ИИН
+            </label>
+            <InputText
+              id="wk_bin"
+              v-model="form.bin_iin"
+              placeholder="12 цифр"
+              maxlength="30"
+              class="w-full font-mono text-xs"
+            />
           </div>
         </div>
 
         <!-- Active / Inactive Status Toggle -->
-        <div class="col-span-2 pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div class="sm:col-span-2 pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div class="flex items-center gap-2">
             <Checkbox v-model="editIsActive" :binary="true" inputId="reg_is_active_cb" />
             <label for="reg_is_active_cb" class="font-bold text-slate-800 dark:text-slate-200 cursor-pointer text-xs select-none">
@@ -146,7 +206,7 @@
             Привязка к заведению / сети
           </span>
           <span
-            v-if="register.auto_matched && register.company"
+            v-if="isEditMode && register?.auto_matched && register?.company"
             class="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800"
           >
             Автоматически по БИН
@@ -235,7 +295,7 @@
           </div>
 
           <!-- Save BIN to Company Checkbox -->
-          <div v-if="selectedCompany && register.bin_iin && selectedCompany.bin !== register.bin_iin" class="flex items-center gap-2 mt-1 p-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded">
+          <div v-if="selectedCompany && form.bin_iin.trim() && selectedCompany.bin !== form.bin_iin.trim()" class="flex items-center gap-2 mt-1 p-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded">
             <input
               type="checkbox"
               id="syncBinCheckbox"
@@ -243,7 +303,7 @@
               class="rounded border-amber-400 text-blue-600 focus:ring-blue-500 cursor-pointer"
             />
             <label for="syncBinCheckbox" class="text-[11px] text-amber-900 dark:text-amber-300 cursor-pointer">
-              Записать БИН кассы (<strong>{{ register.bin_iin }}</strong>) в карточку заведения <strong>«{{ selectedCompany.place_name }}»</strong>
+              Записать БИН кассы (<strong>{{ form.bin_iin.trim() }}</strong>) в карточку заведения <strong>«{{ selectedCompany.place_name }}»</strong>
             </label>
           </div>
         </div>
@@ -275,8 +335,8 @@
         />
 
         <Button
-          label="Сохранить изменения"
-          icon="pi pi-check"
+          :label="isEditMode ? 'Сохранить изменения' : 'Создать кассу'"
+          :icon="isEditMode ? 'pi pi-check' : 'pi pi-plus'"
           severity="primary"
           size="small"
           :loading="saving"
@@ -292,6 +352,7 @@ import { ref, computed, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
+import Select from 'primevue/select'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import Tag from 'primevue/tag'
@@ -300,7 +361,7 @@ import { useToast } from 'primevue/usetoast'
 import QuickCopyBtn from './QuickCopyBtn.vue'
 import { webkassaApi } from '../api/webkassa'
 import { companiesApi } from '../api/companies'
-import { formatDate, formatDaysRemaining } from '../utils/expiration'
+import { formatDaysRemaining } from '../utils/expiration'
 
 const props = defineProps({
   visible: {
@@ -311,13 +372,35 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  defaultCompany: {
+    type: Object,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['update:visible', 'saved'])
 
 const toast = useToast()
 
+const isEditMode = computed(() => Boolean(props.register?.id))
+
+const modalHeader = computed(() => {
+  if (isEditMode.value) {
+    return props.register?.serial_number ? `Касса ${props.register.serial_number}` : 'Редактирование кассы WebKassa'
+  }
+  return 'Новая касса WebKassa'
+})
+
 const saving = ref(false)
+const form = ref({
+  name: '',
+  serial_number: '',
+  cto: '',
+  status: 'Готова к работе',
+  ofd: '',
+  organization: '',
+  bin_iin: '',
+})
 const selectedCompany = ref(null)
 const editComment = ref('')
 const editIsActive = ref(true)
@@ -326,9 +409,95 @@ const initialExpiresAt = ref('')
 const selectedRenewPreset = ref(null)
 const syncBinToCompany = ref(true)
 
+const ctoOptions = ref([])
+const ofdOptions = ref([])
+const statusOptions = ['Готова к работе', 'Заблокирована', 'Приостановлена']
+
 const companySearchQuery = ref('')
 const companyResults = ref([])
 let searchTimeout = null
+
+const loadDirectoryOptions = async () => {
+  try {
+    const [ctoRes, ofdRes] = await Promise.all([
+      webkassaApi.getCtoList(),
+      webkassaApi.getOfdList(),
+    ])
+    ctoOptions.value = ctoRes.data || []
+    ofdOptions.value = ofdRes.data || []
+  } catch (e) {
+    // Non-critical, user can still type custom values
+  }
+}
+
+const initFormState = () => {
+  companySearchQuery.value = ''
+  companyResults.value = []
+  selectedRenewPreset.value = null
+  syncBinToCompany.value = true
+
+  const reg = props.register
+  if (reg?.id) {
+    form.value = {
+      name: reg.name || '',
+      serial_number: reg.serial_number || '',
+      cto: reg.cto || '',
+      status: reg.status || 'Готова к работе',
+      ofd: reg.ofd || '',
+      organization: reg.organization || '',
+      bin_iin: reg.bin_iin || '',
+    }
+    editComment.value = reg.comment || ''
+    editIsActive.value = reg.is_active !== undefined ? reg.is_active : true
+    const exp = reg.expires_at ? reg.expires_at.split('T')[0] : ''
+    editExpiresAt.value = exp
+    initialExpiresAt.value = exp
+
+    if (reg.company) {
+      selectedCompany.value = {
+        id: reg.company,
+        place_name: reg.company_place_name,
+        company_name: reg.company_name,
+        city: reg.company_city,
+        software_type: reg.company_software_type,
+        node_type: reg.company_node_type,
+        bin: reg.company_bin,
+      }
+    } else {
+      selectedCompany.value = null
+    }
+  } else {
+    // Create mode
+    const defComp = props.defaultCompany || null
+    form.value = {
+      name: defComp?.place_name || '',
+      serial_number: '',
+      cto: '',
+      status: 'Готова к работе',
+      ofd: '',
+      organization: defComp?.company_name || '',
+      bin_iin: defComp?.bin || '',
+    }
+    editComment.value = ''
+    editIsActive.value = true
+    editExpiresAt.value = ''
+    initialExpiresAt.value = ''
+
+    if (defComp?.id) {
+      selectedCompany.value = {
+        id: defComp.id,
+        place_name: defComp.place_name,
+        company_name: defComp.company_name,
+        city: defComp.city,
+        software_type: defComp.software_type,
+        node_type: defComp.node_type,
+        bin: defComp.bin,
+      }
+    } else {
+      selectedCompany.value = null
+    }
+  }
+}
 
 const computedDaysRemaining = computed(() => {
   if (!editExpiresAt.value) return null
@@ -424,36 +593,85 @@ const selectCompany = (c) => {
   selectedCompany.value = c
   companySearchQuery.value = ''
   companyResults.value = []
+
+  // In create mode, conveniently prefill empty org/BIN/name fields from selected company
+  if (!isEditMode.value) {
+    if (!form.value.organization.trim() && c.company_name) {
+      form.value.organization = c.company_name
+    }
+    if (!form.value.bin_iin.trim() && c.bin) {
+      form.value.bin_iin = c.bin
+    }
+    if (!form.value.name.trim() && c.place_name) {
+      form.value.name = c.place_name
+    }
+  }
 }
 
 const unlinkCompany = () => {
   selectedCompany.value = null
 }
 
+const extractErrorMessage = (err) => {
+  const data = err?.response?.data
+  if (!data) return err?.message || 'Не удалось сохранить кассу'
+  if (typeof data === 'string') return data
+  if (data.detail) return data.detail
+  if (data.error) return data.error
+  const parts = []
+  for (const [k, v] of Object.entries(data)) {
+    const valStr = Array.isArray(v) ? v.join(', ') : String(v)
+    parts.push(valStr)
+  }
+  return parts.join(' • ') || 'Не удалось сохранить кассу'
+}
+
 const saveChanges = async () => {
-  if (!props.register?.id) return
+  const name = form.value.name.trim()
+  const serial = form.value.serial_number.trim()
+
+  if (!name) {
+    toast.add({ severity: 'warn', summary: 'Проверка полей', detail: 'Укажите название кассы', life: 3000 })
+    return
+  }
+  if (!serial) {
+    toast.add({ severity: 'warn', summary: 'Проверка полей', detail: 'Укажите заводской (SWK) номер кассы', life: 3000 })
+    return
+  }
 
   saving.value = true
   try {
     const payload = {
+      name,
+      serial_number: serial,
+      cto: (form.value.cto || '').trim(),
+      status: (form.value.status || '').trim() || 'Готова к работе',
+      ofd: (form.value.ofd || '').trim(),
+      organization: (form.value.organization || '').trim(),
+      bin_iin: (form.value.bin_iin || '').trim(),
       company: selectedCompany.value ? selectedCompany.value.id : null,
       comment: editComment.value.trim(),
       is_active: editIsActive.value,
       expires_at: editExpiresAt.value ? editExpiresAt.value : null,
     }
 
-    await webkassaApi.updateRegister(props.register.id, payload)
+    if (isEditMode.value) {
+      await webkassaApi.updateRegister(props.register.id, payload)
+    } else {
+      await webkassaApi.createRegister(payload)
+    }
 
     // Если запрошена синхронизация БИН в карточку заведения
+    const cleanBin = payload.bin_iin
     if (
       syncBinToCompany.value &&
       selectedCompany.value &&
-      props.register.bin_iin &&
-      selectedCompany.value.bin !== props.register.bin_iin
+      cleanBin &&
+      selectedCompany.value.bin !== cleanBin
     ) {
       try {
         await companiesApi.updateCompany(selectedCompany.value.id, {
-          bin: props.register.bin_iin,
+          bin: cleanBin,
         })
       } catch (e) {
         console.warn('Не удалось обновить БИН в компании:', e)
@@ -462,8 +680,8 @@ const saveChanges = async () => {
 
     toast.add({
       severity: 'success',
-      summary: 'Сохранено',
-      detail: 'Данные кассы успешно обновлены',
+      summary: isEditMode.value ? 'Сохранено' : 'Касса создана',
+      detail: isEditMode.value ? 'Данные кассы успешно обновлены' : `Касса «${serial}» добавлена в реестр WebKassa`,
       life: 2500,
     })
 
@@ -473,8 +691,8 @@ const saveChanges = async () => {
     toast.add({
       severity: 'error',
       summary: 'Ошибка сохранения',
-      detail: err.message || 'Не удалось сохранить изменения',
-      life: 3500,
+      detail: extractErrorMessage(err),
+      life: 4000,
     })
   } finally {
     saving.value = false
@@ -482,32 +700,11 @@ const saveChanges = async () => {
 }
 
 watch(
-  () => props.register,
-  (reg) => {
-    if (reg) {
-      editComment.value = reg.comment || ''
-      editIsActive.value = reg.is_active !== undefined ? reg.is_active : true
-      const exp = reg.expires_at ? reg.expires_at.split('T')[0] : ''
-      editExpiresAt.value = exp
-      initialExpiresAt.value = exp
-      selectedRenewPreset.value = null
-      companySearchQuery.value = ''
-      companyResults.value = []
-      syncBinToCompany.value = true
-
-      if (reg.company) {
-        selectedCompany.value = {
-          id: reg.company,
-          place_name: reg.company_place_name,
-          company_name: reg.company_name,
-          city: reg.company_city,
-          software_type: reg.company_software_type,
-          node_type: reg.company_node_type,
-          bin: reg.company_bin,
-        }
-      } else {
-        selectedCompany.value = null
-      }
+  () => [props.visible, props.register, props.defaultCompany],
+  ([isOpen]) => {
+    if (isOpen) {
+      initFormState()
+      loadDirectoryOptions()
     }
   },
   { immediate: true }
