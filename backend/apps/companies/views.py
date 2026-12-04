@@ -430,7 +430,10 @@ class CompanyViewSet(viewsets.ModelViewSet):
     def check_server(self, request, pk=None):
         """
         Probes the company's iiko Server URL (https://{server}:{port}/resto)
-        to check whether the server is reachable and running.
+        with shared DB caching across all users:
+        - online status is cached for 1 hour
+        - offline status is cached for 10 minutes
+        Pass ?force=1 to bypass cache and re-probe immediately.
         """
         import ipaddress
         import socket
@@ -438,11 +441,14 @@ class CompanyViewSet(viewsets.ModelViewSet):
         import time
         import urllib.error
         import urllib.request
+        from datetime import timedelta
         from urllib.parse import urlparse
+        from django.utils import timezone
 
         company = self.get_object()
         raw_server = (company.server_name or '').strip()
         port = (company.port_number or '443').strip() or '443'
+        force = str(request.query_params.get('force', '')).lower() in ('1', 'true', 'yes')
 
         if not raw_server:
             return Response({
@@ -451,7 +457,44 @@ class CompanyViewSet(viewsets.ModelViewSet):
                 'reason': 'Адрес сервера не указан',
                 'http_status': None,
                 'latency_ms': None,
+                'checked_at': None,
                 'checked_url': '',
+                'cached': False,
+            })
+
+        # Shared DB cache check (online: 1 hour, offline: 10 minutes)
+        if not force and company.server_checked_at and company.server_status in ('online', 'offline'):
+            ttl = timedelta(hours=1) if company.server_status == 'online' else timedelta(minutes=10)
+            if (timezone.now() - company.server_checked_at) < ttl:
+                return Response({
+                    'status': company.server_status,
+                    'available': company.server_status == 'online',
+                    'reason': company.server_status_reason or ('HTTP 200' if company.server_status == 'online' else 'Сервер недоступен'),
+                    'http_status': None,
+                    'latency_ms': company.server_latency_ms,
+                    'checked_at': company.server_checked_at.isoformat(),
+                    'checked_url': '',
+                    'cached': True,
+                })
+
+        def save_and_respond(status_val, available, reason, http_status=None, latency_ms=None, checked_url='', persist=True):
+            checked_at = timezone.now()
+            if persist and status_val in ('online', 'offline'):
+                Company.objects.filter(pk=company.pk).update(
+                    server_status=status_val,
+                    server_status_reason=(reason or '')[:255],
+                    server_latency_ms=latency_ms,
+                    server_checked_at=checked_at,
+                )
+            return Response({
+                'status': status_val,
+                'available': available,
+                'reason': reason,
+                'http_status': http_status,
+                'latency_ms': latency_ms,
+                'checked_at': checked_at.isoformat() if persist else None,
+                'checked_url': checked_url,
+                'cached': False,
             })
 
         preferred_scheme = 'https'
@@ -476,37 +519,16 @@ class CompanyViewSet(viewsets.ModelViewSet):
 
         host = host.strip()
         if not host:
-            return Response({
-                'status': 'unknown',
-                'available': False,
-                'reason': 'Некорректный адрес сервера',
-                'http_status': None,
-                'latency_ms': None,
-                'checked_url': '',
-            })
+            return save_and_respond('unknown', False, 'Некорректный адрес сервера', persist=False)
 
         # SSRF guard: block loopback and link-local metadata endpoints
         if host.lower() in ('localhost', 'localhost.localdomain'):
-            return Response({
-                'status': 'offline',
-                'available': False,
-                'reason': 'Проверка локального адреса запрещена',
-                'http_status': None,
-                'latency_ms': None,
-                'checked_url': '',
-            })
+            return save_and_respond('offline', False, 'Проверка локального адреса запрещена', persist=False)
 
         try:
             ip_obj = ipaddress.ip_address(host)
             if ip_obj.is_loopback or ip_obj.is_link_local:
-                return Response({
-                    'status': 'offline',
-                    'available': False,
-                    'reason': 'Проверка служебного IP запрещена',
-                    'http_status': None,
-                    'latency_ms': None,
-                    'checked_url': '',
-                })
+                return save_and_respond('offline', False, 'Проверка служебного IP запрещена', persist=False)
         except ValueError:
             pass
 
@@ -529,26 +551,22 @@ class CompanyViewSet(viewsets.ModelViewSet):
         try:
             http_code, latency_ms = probe(url)
             available = 200 <= http_code < 400
-            return Response({
-                'status': 'online' if available else 'offline',
-                'available': available,
-                'reason': f'HTTP {http_code}' if available else f'Сервер вернул код HTTP {http_code}',
-                'http_status': http_code,
-                'latency_ms': latency_ms,
-                'checked_url': url,
-            })
+            return save_and_respond(
+                'online' if available else 'offline',
+                available,
+                f'HTTP {http_code}' if available else f'Сервер вернул код HTTP {http_code}',
+                http_status=http_code,
+                latency_ms=latency_ms,
+                checked_url=url,
+            )
         except urllib.error.HTTPError as e:
             latency_ms = int(round((time.monotonic() - t_start) * 1000))
             code = e.code
             if code == 401:
-                return Response({
-                    'status': 'online',
-                    'available': True,
-                    'reason': 'HTTP 401 (Сервер отвечает)',
-                    'http_status': code,
-                    'latency_ms': latency_ms,
-                    'checked_url': url,
-                })
+                return save_and_respond(
+                    'online', True, 'HTTP 401 (Сервер отвечает)',
+                    http_status=code, latency_ms=latency_ms, checked_url=url,
+                )
             reason_map = {
                 404: 'HTTP 404 (Сервер не найден или остановлен)',
                 500: 'HTTP 500 (Внутренняя ошибка сервера)',
@@ -556,28 +574,24 @@ class CompanyViewSet(viewsets.ModelViewSet):
                 503: 'HTTP 503 (Сервис недоступен)',
                 504: 'HTTP 504 (Таймаут шлюза — сервер не отвечает)',
             }
-            return Response({
-                'status': 'offline',
-                'available': False,
-                'reason': reason_map.get(code, f'HTTP {code}'),
-                'http_status': code,
-                'latency_ms': latency_ms,
-                'checked_url': url,
-            })
+            return save_and_respond(
+                'offline', False, reason_map.get(code, f'HTTP {code}'),
+                http_status=code, latency_ms=latency_ms, checked_url=url,
+            )
         except urllib.error.URLError as e:
             if preferred_scheme == 'https' and port != '443' and isinstance(e.reason, ssl.SSLError):
                 http_url = f"http://{host}:{port}/resto"
                 try:
                     http_code, latency_ms = probe(http_url)
                     available = 200 <= http_code < 400
-                    return Response({
-                        'status': 'online' if available else 'offline',
-                        'available': available,
-                        'reason': f'HTTP {http_code}' if available else f'Сервер вернул код HTTP {http_code}',
-                        'http_status': http_code,
-                        'latency_ms': latency_ms,
-                        'checked_url': http_url,
-                    })
+                    return save_and_respond(
+                        'online' if available else 'offline',
+                        available,
+                        f'HTTP {http_code}' if available else f'Сервер вернул код HTTP {http_code}',
+                        http_status=http_code,
+                        latency_ms=latency_ms,
+                        checked_url=http_url,
+                    )
                 except Exception:
                     pass
 
@@ -591,34 +605,19 @@ class CompanyViewSet(viewsets.ModelViewSet):
                 msg = 'Соединение отклонено сервером'
             else:
                 msg = f'Сервер недоступен ({err_reason})'
-            return Response({
-                'status': 'offline',
-                'available': False,
-                'reason': msg,
-                'http_status': None,
-                'latency_ms': latency_ms,
-                'checked_url': url,
-            })
+            return save_and_respond('offline', False, msg, latency_ms=latency_ms, checked_url=url)
         except (socket.timeout, TimeoutError):
             latency_ms = int(round((time.monotonic() - t_start) * 1000))
-            return Response({
-                'status': 'offline',
-                'available': False,
-                'reason': 'Превышено время ожидания ответа (5 сек)',
-                'http_status': None,
-                'latency_ms': latency_ms,
-                'checked_url': url,
-            })
+            return save_and_respond(
+                'offline', False, 'Превышено время ожидания ответа (5 сек)',
+                latency_ms=latency_ms, checked_url=url,
+            )
         except Exception as e:
             latency_ms = int(round((time.monotonic() - t_start) * 1000))
-            return Response({
-                'status': 'offline',
-                'available': False,
-                'reason': f'Ошибка подключения: {e}',
-                'http_status': None,
-                'latency_ms': latency_ms,
-                'checked_url': url,
-            })
+            return save_and_respond(
+                'offline', False, f'Ошибка подключения: {e}',
+                latency_ms=latency_ms, checked_url=url,
+            )
 
     @action(detail=True, methods=['get', 'post'], url_path='license-data')
     def license_data(self, request, pk=None):

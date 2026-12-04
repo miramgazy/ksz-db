@@ -28,8 +28,8 @@ export const companiesApi = {
   getClearbatParams(id) {
     return client.get(`/companies/${id}/clearbat_params/`)
   },
-  checkServer(id) {
-    return client.get(`/companies/${id}/check-server/`)
+  checkServer(id, params = {}) {
+    return client.get(`/companies/${id}/check-server/`, { params })
   },
   getLicenseData(id) {
     return client.get(`/companies/${id}/license-data/`)

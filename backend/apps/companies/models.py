@@ -118,6 +118,10 @@ class Company(models.Model):
     license_data = models.JSONField(default=dict, blank=True, verbose_name='Информация о лицензиях')
     license_updated_at = models.DateTimeField(null=True, blank=True, verbose_name='Дата обновления лицензии')
     last_license_error = models.TextField(blank=True, verbose_name='Последняя ошибка обновления лицензии')
+    server_status = models.CharField(max_length=16, blank=True, default='', verbose_name='Статус сервера')
+    server_status_reason = models.CharField(max_length=255, blank=True, default='', verbose_name='Причина статуса сервера')
+    server_latency_ms = models.IntegerField(null=True, blank=True, verbose_name='Задержка ответа сервера (мс)')
+    server_checked_at = models.DateTimeField(null=True, blank=True, verbose_name='Время последней проверки сервера')
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='Дата создания')
     updated_at = models.DateTimeField(auto_now=True, verbose_name='Дата обновления')
     updated_by = models.ForeignKey(

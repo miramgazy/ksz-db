@@ -696,7 +696,13 @@
           <!-- Server / Port - non-wrapping single line -->
           <Column field="server_name" header="Сервер" style="min-width: 230px; white-space: nowrap">
             <template #body="{ data }">
-              <div class="flex items-center gap-1 font-mono text-xs whitespace-nowrap">
+              <div class="flex items-center gap-1.5 font-mono text-xs whitespace-nowrap">
+                <span
+                  v-if="data.server_name && data.software_type !== 'ROSTA'"
+                  class="inline-block w-[3px] h-3.5 rounded-full shrink-0 transition-colors"
+                  :class="getServerStripClass(data)"
+                  :title="getServerStripTooltip(data)"
+                ></span>
                 <QuickCopyBtn :text="data.server_name" label="Сервер" />
                 <span v-if="data.port_number && data.port_number !== '443'" class="text-slate-400 dark:text-slate-500 shrink-0">
                   :{{ data.port_number }}
@@ -947,6 +953,7 @@
       v-model="showDrawer"
       :company-id="selectedCompanyId"
       @updated="handleUpdated"
+      @server-status-updated="handleServerStatusUpdated"
     />
 
     <!-- Company License Drawer (opened from table actions icon) -->
@@ -2694,6 +2701,66 @@ const loadCompanies = async () => {
 const changePage = (page) => {
   currentPage.value = page
   loadCompanies()
+}
+
+const SERVER_STRIP_FRESH_MS = 60 * 60 * 1000 // 1 hour
+
+const isServerStatusFresh = (data) => {
+  if (!data?.server_checked_at || !data?.server_status) return false
+  const ts = new Date(data.server_checked_at).getTime()
+  if (Number.isNaN(ts)) return false
+  return (Date.now() - ts) < SERVER_STRIP_FRESH_MS
+}
+
+const getServerStripClass = (data) => {
+  if (!isServerStatusFresh(data)) {
+    return 'bg-slate-300 dark:bg-slate-600'
+  }
+  if (data.server_status === 'online') {
+    return 'bg-emerald-500 dark:bg-emerald-400'
+  }
+  if (data.server_status === 'offline') {
+    return 'bg-rose-500 dark:bg-rose-400'
+  }
+  return 'bg-slate-300 dark:bg-slate-600'
+}
+
+const getServerStripTooltip = (data) => {
+  if (!data?.server_checked_at || !data?.server_status) {
+    return 'Доступность сервера ещё не проверялась'
+  }
+  const dt = new Date(data.server_checked_at)
+  const timeStr = Number.isNaN(dt.getTime())
+    ? ''
+    : dt.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const fresh = isServerStatusFresh(data)
+  if (!fresh) {
+    const prevLabel = data.server_status === 'online' ? 'был доступен' : 'был недоступен'
+    return `Статус устарел (> 1 ч): ранее ${prevLabel}${timeStr ? ` • проверено ${timeStr}` : ''}`
+  }
+  if (data.server_status === 'online') {
+    const details = []
+    if (data.server_status_reason) details.push(data.server_status_reason)
+    if (data.server_latency_ms != null) details.push(`${data.server_latency_ms} мс`)
+    const suffix = details.length ? ` (${details.join(', ')})` : ''
+    return `Сервер доступен${suffix}${timeStr ? ` • проверено ${timeStr}` : ''}`
+  }
+  const reason = data.server_status_reason || 'Нет ответа'
+  return `Сервер недоступен: ${reason}${timeStr ? ` • проверено ${timeStr}` : ''}`
+}
+
+const handleServerStatusUpdated = (payload) => {
+  if (!payload?.id) return
+  const idx = companies.value.findIndex(item => item.id === payload.id)
+  if (idx !== -1) {
+    companies.value[idx] = {
+      ...companies.value[idx],
+      server_status: payload.server_status,
+      server_status_reason: payload.server_status_reason,
+      server_latency_ms: payload.server_latency_ms,
+      server_checked_at: payload.server_checked_at,
+    }
+  }
 }
 
 const onRowClick = (event) => {

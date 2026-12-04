@@ -154,18 +154,33 @@
             @click="openIikoWeb"
           />
 
-          <!-- Server link with auto-copy password & live availability indicator -->
-          <Button
+          <!-- Server link with auto-copy password, live contour indicator & inline re-check button -->
+          <div
             v-if="company.software_type !== 'ROSTA'"
-            label="Server"
-            :icon="serverButtonIcon"
-            :severity="serverButtonSeverity"
-            outlined
-            size="small"
-            :class="serverButtonClass"
-            :title="serverButtonTooltip"
-            @click="openServer"
-          />
+            class="inline-flex items-stretch rounded-md border overflow-hidden transition-all"
+            :class="serverSplitContainerClass"
+          >
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm font-medium transition cursor-pointer"
+              :class="serverSplitMainBtnClass"
+              :title="serverButtonTooltip"
+              @click="openServer"
+            >
+              <i :class="['text-xs', serverButtonIcon]"></i>
+              <span>Server</span>
+            </button>
+            <button
+              type="button"
+              class="inline-flex items-center justify-center px-2 border-l transition cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+              :class="serverSplitRefreshBtnClass"
+              :disabled="serverStatus === 'checking'"
+              title="Перепроверить доступность сервера"
+              @click.stop="checkServerAvailability(company, { force: true })"
+            >
+              <i :class="['pi pi-refresh text-[11px]', serverStatus === 'checking' ? 'pi-spin' : '']"></i>
+            </button>
+          </div>
 
           <!-- Partner Portal with auto-copy UID -->
           <Button
@@ -1339,7 +1354,7 @@ const props = defineProps({
   modelValue: Boolean,
   companyId: [Number, String],
 })
-const emit = defineEmits(['update:modelValue', 'updated', 'deleted'])
+const emit = defineEmits(['update:modelValue', 'updated', 'deleted', 'server-status-updated'])
 
 const toast = useToast()
 const confirm = useConfirm()
@@ -1464,58 +1479,13 @@ const isCopyMode = ref(false)
 const saving = ref(false)
 const showPassword = ref(false)
 
-// Live background check for iiko Server availability (cached for 6 hours in localStorage)
-const SERVER_STATUS_CACHE_KEY = 'ksz_server_status_cache'
-const SERVER_STATUS_TTL_MS = 6 * 60 * 60 * 1000 // 6 hours
+// Live background check for iiko Server availability (shared DB cache: 1h online, 10m offline)
+const SERVER_ONLINE_TTL_MS = 60 * 60 * 1000 // 1 hour
+const SERVER_OFFLINE_TTL_MS = 10 * 60 * 1000 // 10 minutes
 
 const serverStatus = ref('idle') // 'idle' | 'checking' | 'online' | 'offline'
 const serverStatusInfo = ref(null)
 let serverCheckSeq = 0
-
-const readServerStatusCache = () => {
-  try {
-    const raw = localStorage.getItem(SERVER_STATUS_CACHE_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed : {}
-  } catch (e) {
-    return {}
-  }
-}
-
-const getCachedServerStatus = (companyId, targetKey) => {
-  if (!companyId || !targetKey) return null
-  const cache = readServerStatusCache()
-  const entry = cache[String(companyId)]
-  if (!entry || entry.target !== targetKey) return null
-  if (typeof entry.checkedAt !== 'number' || (Date.now() - entry.checkedAt) >= SERVER_STATUS_TTL_MS) {
-    return null
-  }
-  return entry
-}
-
-const saveCachedServerStatus = (companyId, targetKey, status, info) => {
-  if (!companyId || !targetKey) return
-  try {
-    const now = Date.now()
-    const cache = readServerStatusCache()
-    // Prune expired entries older than 6 hours
-    for (const key of Object.keys(cache)) {
-      if (!cache[key]?.checkedAt || (now - cache[key].checkedAt) >= SERVER_STATUS_TTL_MS) {
-        delete cache[key]
-      }
-    }
-    cache[String(companyId)] = {
-      target: targetKey,
-      status,
-      info: { ...(info || {}), checkedAt: now },
-      checkedAt: now,
-    }
-    localStorage.setItem(SERVER_STATUS_CACHE_KEY, JSON.stringify(cache))
-  } catch (e) {
-    // Ignore storage quota errors
-  }
-}
 
 const resetServerStatus = () => {
   serverCheckSeq += 1
@@ -1525,41 +1495,63 @@ const resetServerStatus = () => {
 
 const checkServerAvailability = async (comp, { force = false } = {}) => {
   const seq = ++serverCheckSeq
-  serverStatusInfo.value = null
 
   const rawServer = (comp?.server_name || '').trim()
   if (!comp?.id || comp.software_type === 'ROSTA' || !rawServer) {
     serverStatus.value = 'idle'
+    serverStatusInfo.value = null
     return
   }
 
-  const port = (comp.port_number || '443').toString().trim() || '443'
-  const targetKey = `${rawServer.toLowerCase()}:${port}`
-
-  // Use cached status if within 6 hours (no request sent)
-  if (!force) {
-    const cached = getCachedServerStatus(comp.id, targetKey)
-    if (cached && (cached.status === 'online' || cached.status === 'offline')) {
-      serverStatus.value = cached.status
-      serverStatusInfo.value = cached.info || { checkedAt: cached.checkedAt }
-      return
+  // Use shared DB status from company payload if still fresh (no extra API call)
+  if (!force && comp.server_checked_at && (comp.server_status === 'online' || comp.server_status === 'offline')) {
+    const checkedTs = new Date(comp.server_checked_at).getTime()
+    if (!Number.isNaN(checkedTs)) {
+      const ttl = comp.server_status === 'online' ? SERVER_ONLINE_TTL_MS : SERVER_OFFLINE_TTL_MS
+      if ((Date.now() - checkedTs) < ttl) {
+        serverStatus.value = comp.server_status
+        serverStatusInfo.value = {
+          reason: comp.server_status_reason || (comp.server_status === 'online' ? 'HTTP 200' : 'Сервер недоступен'),
+          latency_ms: comp.server_latency_ms,
+          checkedAt: checkedTs,
+        }
+        return
+      }
     }
   }
 
   serverStatus.value = 'checking'
   try {
-    const res = await companiesApi.checkServer(comp.id)
+    const res = await companiesApi.checkServer(comp.id, force ? { force: 1 } : {})
     if (seq !== serverCheckSeq || !visible.value) return
     const data = res.data || {}
-    const checkedAt = Date.now()
     if (data.status === 'unknown') {
       serverStatus.value = 'idle'
       serverStatusInfo.value = null
     } else {
       const nextStatus = data.available ? 'online' : 'offline'
+      const checkedAtIso = data.checked_at || new Date().toISOString()
+      const checkedAtTs = new Date(checkedAtIso).getTime()
       serverStatus.value = nextStatus
-      serverStatusInfo.value = { ...data, checkedAt }
-      saveCachedServerStatus(comp.id, targetKey, nextStatus, data)
+      serverStatusInfo.value = {
+        reason: data.reason,
+        latency_ms: data.latency_ms,
+        checkedAt: Number.isNaN(checkedAtTs) ? Date.now() : checkedAtTs,
+      }
+      // Keep local company object & main table row synced
+      if (company.value && company.value.id === comp.id) {
+        company.value.server_status = nextStatus
+        company.value.server_status_reason = data.reason || ''
+        company.value.server_latency_ms = data.latency_ms ?? null
+        company.value.server_checked_at = checkedAtIso
+      }
+      emit('server-status-updated', {
+        id: comp.id,
+        server_status: nextStatus,
+        server_status_reason: data.reason || '',
+        server_latency_ms: data.latency_ms ?? null,
+        server_checked_at: checkedAtIso,
+      })
     }
   } catch (e) {
     if (seq !== serverCheckSeq || !visible.value) return
@@ -1568,24 +1560,37 @@ const checkServerAvailability = async (comp, { force = false } = {}) => {
   }
 }
 
-const serverButtonSeverity = computed(() => {
-  if (serverStatus.value === 'online') return 'success'
-  if (serverStatus.value === 'offline') return 'danger'
-  return 'secondary'
-})
-
-const serverButtonClass = computed(() => {
+const serverSplitContainerClass = computed(() => {
   if (serverStatus.value === 'online') {
-    return '!bg-transparent !border-emerald-500 dark:!border-emerald-400 !text-emerald-700 dark:!text-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.35),0_0_10px_rgba(16,185,129,0.45)] dark:shadow-[0_0_0_1px_rgba(52,211,153,0.4),0_0_12px_rgba(52,211,153,0.45)] hover:!bg-emerald-50/60 dark:hover:!bg-emerald-950/30 transition-all'
+    return 'bg-transparent border-emerald-500 dark:border-emerald-400 text-emerald-700 dark:text-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.35),0_0_10px_rgba(16,185,129,0.45)] dark:shadow-[0_0_0_1px_rgba(52,211,153,0.4),0_0_12px_rgba(52,211,153,0.45)]'
   }
   if (serverStatus.value === 'offline') {
-    return '!bg-transparent !border-rose-500 dark:!border-rose-400 !text-rose-700 dark:!text-rose-300 shadow-[0_0_0_1px_rgba(244,63,94,0.35),0_0_10px_rgba(244,63,94,0.45)] dark:shadow-[0_0_0_1px_rgba(251,113,133,0.4),0_0_12px_rgba(251,113,133,0.45)] hover:!bg-rose-50/60 dark:hover:!bg-rose-950/30 transition-all'
+    return 'bg-transparent border-rose-500 dark:border-rose-400 text-rose-700 dark:text-rose-300 shadow-[0_0_0_1px_rgba(244,63,94,0.35),0_0_10px_rgba(244,63,94,0.45)] dark:shadow-[0_0_0_1px_rgba(251,113,133,0.4),0_0_12px_rgba(251,113,133,0.45)]'
   }
-  return ''
+  return 'bg-transparent border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300'
+})
+
+const serverSplitMainBtnClass = computed(() => {
+  if (serverStatus.value === 'online') {
+    return 'hover:bg-emerald-50/70 dark:hover:bg-emerald-950/35'
+  }
+  if (serverStatus.value === 'offline') {
+    return 'hover:bg-rose-50/70 dark:hover:bg-rose-950/35'
+  }
+  return 'hover:bg-slate-200/60 dark:hover:bg-slate-700/50'
+})
+
+const serverSplitRefreshBtnClass = computed(() => {
+  if (serverStatus.value === 'online') {
+    return 'border-emerald-500/40 dark:border-emerald-400/40 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/35'
+  }
+  if (serverStatus.value === 'offline') {
+    return 'border-rose-500/40 dark:border-rose-400/40 hover:bg-rose-50/70 dark:hover:bg-rose-950/35'
+  }
+  return 'border-slate-300 dark:border-slate-600 hover:bg-slate-200/60 dark:hover:bg-slate-700/50'
 })
 
 const serverButtonIcon = computed(() => {
-  if (serverStatus.value === 'checking') return 'pi pi-spin pi-spinner'
   if (serverStatus.value === 'offline') return 'pi pi-exclamation-triangle'
   return 'pi pi-external-link'
 })
@@ -1610,11 +1615,11 @@ const serverButtonTooltip = computed(() => {
     if (serverStatusInfo.value?.reason) details.push(serverStatusInfo.value.reason)
     if (serverStatusInfo.value?.latency_ms != null) details.push(`${serverStatusInfo.value.latency_ms} мс`)
     const suffix = details.length ? ` (${details.join(', ')})` : ''
-    return `Сервер доступен${suffix}${checkedSuffix} — открыть Server и скопировать пароль администратора`
+    return `Сервер доступен${suffix}${checkedSuffix} — открыть Server и перепроверить`
   }
   if (serverStatus.value === 'offline') {
     const reason = serverStatusInfo.value?.reason || 'Нет ответа'
-    return `Сервер недоступен: ${reason}${checkedSuffix} — нажмите, чтобы открыть Server`
+    return `Сервер недоступен: ${reason}${checkedSuffix} — нажмите, чтобы открыть и перепроверить`
   }
   return 'Открыть Server и скопировать пароль администратора'
 })
@@ -2525,6 +2530,8 @@ const openServer = async () => {
   const port = company.value.port_number || '443'
   const url = `https://${company.value.server_name}:${port}/resto`
   window.open(url, '_blank')
+  // Re-probe server status in background on click
+  checkServerAvailability(company.value, { force: true })
 }
 
 const openPartnersPortal = async () => {

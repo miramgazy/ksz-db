@@ -17,6 +17,7 @@ import json
 import time
 import socket
 import base64
+import ctypes
 import shutil
 import sqlite3
 import getpass
@@ -41,9 +42,125 @@ try:
 except ImportError:
     HAS_TRAY = False
 
-VERSION = "2.0.0"
+VERSION = "2.2.0"
 CONFIG_FILE = "ksz_helper.ini"
 DEFAULT_API_URL = "http://192.168.1.253:17676/api/v1"
+DPAPI_PREFIX = "dpapi:"
+SENSITIVE_SERVER_KEYS = ("username", "password", "token")
+_DPAPI_ENTROPY = b"KSZ-DB-Companion-Agent-v2"
+_CONFIG_MIGRATION_NOTICES = []
+
+
+def _dpapi_protect(plaintext: str) -> str:
+    """Шифрует строку с помощью нативного Windows DPAPI (привязка к текущему пользователю Windows)."""
+    if not plaintext:
+        return ""
+    if not sys.platform.startswith("win"):
+        return plaintext
+    if plaintext.startswith(DPAPI_PREFIX):
+        return plaintext
+
+    from ctypes import wintypes
+
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [
+            ("cbData", wintypes.DWORD),
+            ("pbData", ctypes.POINTER(ctypes.c_ubyte)),
+        ]
+
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    crypt32.CryptProtectData.argtypes = [
+        ctypes.POINTER(DATA_BLOB), wintypes.LPCWSTR, ctypes.POINTER(DATA_BLOB),
+        ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(DATA_BLOB),
+    ]
+    crypt32.CryptProtectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    raw = plaintext.encode("utf-8")
+    in_buf = ctypes.create_string_buffer(raw, len(raw))
+    in_blob = DATA_BLOB(len(raw), ctypes.cast(in_buf, ctypes.POINTER(ctypes.c_ubyte)))
+
+    ent_buf = ctypes.create_string_buffer(_DPAPI_ENTROPY, len(_DPAPI_ENTROPY))
+    ent_blob = DATA_BLOB(len(_DPAPI_ENTROPY), ctypes.cast(ent_buf, ctypes.POINTER(ctypes.c_ubyte)))
+
+    out_blob = DATA_BLOB()
+    CRYPTPROTECT_UI_FORBIDDEN = 0x01
+    ok = crypt32.CryptProtectData(
+        ctypes.byref(in_blob),
+        "KSZ-Agent Credentials",
+        ctypes.byref(ent_blob),
+        None,
+        None,
+        CRYPTPROTECT_UI_FORBIDDEN,
+        ctypes.byref(out_blob),
+    )
+    if not ok:
+        raise OSError(f"CryptProtectData failed (error {ctypes.GetLastError()})")
+
+    try:
+        encrypted = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+
+    return DPAPI_PREFIX + base64.b64encode(encrypted).decode("ascii")
+
+
+def _dpapi_unprotect(value: str) -> str:
+    """Расшифровывает строку, зашифрованную через Windows DPAPI."""
+    if not value:
+        return ""
+    if not value.startswith(DPAPI_PREFIX):
+        return value
+    if not sys.platform.startswith("win"):
+        return ""
+
+    from ctypes import wintypes
+
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [
+            ("cbData", wintypes.DWORD),
+            ("pbData", ctypes.POINTER(ctypes.c_ubyte)),
+        ]
+
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    crypt32.CryptUnprotectData.argtypes = [
+        ctypes.POINTER(DATA_BLOB), ctypes.POINTER(wintypes.LPWSTR), ctypes.POINTER(DATA_BLOB),
+        ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(DATA_BLOB),
+    ]
+    crypt32.CryptUnprotectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    raw = base64.b64decode(value[len(DPAPI_PREFIX):].encode("ascii"))
+    in_buf = ctypes.create_string_buffer(raw, len(raw))
+    in_blob = DATA_BLOB(len(raw), ctypes.cast(in_buf, ctypes.POINTER(ctypes.c_ubyte)))
+
+    ent_buf = ctypes.create_string_buffer(_DPAPI_ENTROPY, len(_DPAPI_ENTROPY))
+    ent_blob = DATA_BLOB(len(_DPAPI_ENTROPY), ctypes.cast(ent_buf, ctypes.POINTER(ctypes.c_ubyte)))
+
+    out_blob = DATA_BLOB()
+    CRYPTPROTECT_UI_FORBIDDEN = 0x01
+    ok = crypt32.CryptUnprotectData(
+        ctypes.byref(in_blob),
+        None,
+        ctypes.byref(ent_blob),
+        None,
+        None,
+        CRYPTPROTECT_UI_FORBIDDEN,
+        ctypes.byref(out_blob),
+    )
+    if not ok:
+        raise OSError(f"CryptUnprotectData failed (error {ctypes.GetLastError()})")
+
+    try:
+        decrypted = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+
+    return decrypted.decode("utf-8")
 
 
 def get_default_clearbat_logs_dir():
@@ -82,12 +199,49 @@ def get_default_clearbat_db():
 
 
 def load_config():
-    config = configparser.ConfigParser()
+    """
+    Загружает ksz_helper.ini.
+    В памяти держит расшифрованные значения, а на диске — зашифрованные через Windows DPAPI.
+    Если в файле найдены старые открытые логин/пароль/токен, автоматически шифрует и перезаписывает файл.
+    """
+    _CONFIG_MIGRATION_NOTICES.clear()
+    config = configparser.ConfigParser(interpolation=None)
     if os.path.exists(CONFIG_FILE):
         config.read(CONFIG_FILE, encoding='utf-8')
+        needs_save = False
+        migrated_plaintext = False
+
+        if 'SERVER' not in config:
+            config['SERVER'] = {'api_url': DEFAULT_API_URL, 'username': '', 'password': '', 'token': ''}
+            needs_save = True
+
+        for key in SENSITIVE_SERVER_KEYS:
+            raw_val = config['SERVER'].get(key, '')
+            if not raw_val:
+                continue
+            if raw_val.startswith(DPAPI_PREFIX):
+                try:
+                    config['SERVER'][key] = _dpapi_unprotect(raw_val)
+                except Exception:
+                    config['SERVER'][key] = ''
+                    _CONFIG_MIGRATION_NOTICES.append(
+                        f"Не удалось расшифровать '{key}' (конфиг создан под другим пользователем Windows). Введите данные заново."
+                    )
+            else:
+                if sys.platform.startswith('win'):
+                    needs_save = True
+                    migrated_plaintext = True
+
         if 'SETTINGS' in config and 'clearbat_logs_path' not in config['SETTINGS']:
             config['SETTINGS']['clearbat_logs_path'] = get_default_clearbat_logs_dir()
+            needs_save = True
+
+        if needs_save:
             save_config(config)
+            if migrated_plaintext:
+                _CONFIG_MIGRATION_NOTICES.append(
+                    "Учетные данные в ksz_helper.ini автоматически перешифрованы (Windows DPAPI)."
+                )
     else:
         config['SERVER'] = {
             'api_url': DEFAULT_API_URL,
@@ -103,14 +257,26 @@ def load_config():
             'autostart': 'False',
             'start_minimized': 'True',
         }
-        with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
-            config.write(f)
+        save_config(config)
     return config
 
 
 def save_config(config):
+    """Сохраняет конфигурацию в файл, шифруя чувствительные поля (username, password, token) через Windows DPAPI."""
+    disk_config = configparser.ConfigParser(interpolation=None)
+    for section in config.sections():
+        disk_config[section] = {}
+        for k, v in config[section].items():
+            if section == 'SERVER' and k in SENSITIVE_SERVER_KEYS and v:
+                try:
+                    disk_config[section][k] = _dpapi_protect(v)
+                except Exception:
+                    disk_config[section][k] = v
+            else:
+                disk_config[section][k] = v
+
     with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
-        config.write(f)
+        disk_config.write(f)
 
 
 def copy_to_clipboard(text: str):
@@ -256,6 +422,9 @@ class AgentApp:
 
         self.init_styles()
         self.create_widgets()
+
+        for notice in _CONFIG_MIGRATION_NOTICES:
+            self.log(notice)
 
         # Перехват кнопки закрытия [X] -> сворачивание в трей
         self.root.protocol("WM_DELETE_WINDOW", self.hide_to_tray)
@@ -449,7 +618,7 @@ class AgentApp:
         self.config['SETTINGS']['autostart'] = str(self.var_autostart.get())
         self.config['SETTINGS']['start_minimized'] = str(self.var_minimized.get())
         save_config(self.config)
-        self.log("Настройки сохранены в ksz_helper.ini")
+        self.log("Настройки сохранены в ksz_helper.ini (учетные данные зашифрованы через Windows DPAPI)")
 
     def hide_to_tray(self):
         """Прячет главное окно в системный трей."""

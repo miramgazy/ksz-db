@@ -198,9 +198,14 @@ class CompanyListSerializer(CompanyWebkassaMixin, serializers.ModelSerializer):
             'iiko_rosta', 'sort_number', 'no_ip', 'helpdesk_its', 'its_expires_at', 'its_days_remaining', 'its_cost', 'iiko_web_address',
             'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers',
             'license_data', 'license_updated_at', 'last_license_error',
+            'server_status', 'server_status_reason', 'server_latency_ms', 'server_checked_at',
             'stations_count', 'anydesk_stations', 'distribution_link', 'created_at', 'updated_at', 'updated_by_name'
         )
-        read_only_fields = ('its_cost', 'its_days_remaining', 'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers', 'requires_tech_access')
+        read_only_fields = (
+            'its_cost', 'its_days_remaining', 'webkassa_count', 'webkassa_days_remaining',
+            'webkassa_expires_at', 'webkassa_registers', 'requires_tech_access',
+            'server_status', 'server_status_reason', 'server_latency_ms', 'server_checked_at',
+        )
 
     def to_representation(self, instance):
         ret = super().to_representation(instance)
@@ -281,10 +286,16 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
             'server_name', 'port_number', 'image_link', 'no_ip',
             'iiko_rosta', 'sort_number', 'helpdesk_its', 'its_expires_at', 'its_days_remaining', 'its_cost', 'city', 'department',
             'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers',
-            'status', 'deactivation_date', 'deactivation_comment', 'iiko_web_address', 'license_data', 'license_updated_at', 'last_license_error', 'anydesk_stations', 'company_services',
+            'status', 'deactivation_date', 'deactivation_comment', 'iiko_web_address', 'license_data', 'license_updated_at', 'last_license_error',
+            'server_status', 'server_status_reason', 'server_latency_ms', 'server_checked_at',
+            'anydesk_stations', 'company_services',
             'distribution_link', 'created_at', 'updated_at', 'updated_by_name'
         )
-        read_only_fields = ('its_cost', 'its_days_remaining', 'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers', 'requires_tech_access')
+        read_only_fields = (
+            'its_cost', 'its_days_remaining', 'webkassa_count', 'webkassa_days_remaining',
+            'webkassa_expires_at', 'webkassa_registers', 'requires_tech_access',
+            'server_status', 'server_status_reason', 'server_latency_ms', 'server_checked_at',
+        )
 
     def to_representation(self, instance):
         ret = super().to_representation(instance)
@@ -362,6 +373,9 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
         if isinstance(apply_dept, str):
             apply_dept = apply_dept.lower() in ('true', '1', 'yes')
 
+        old_server = (instance.server_name or '').strip()
+        old_port = (instance.port_number or '443').strip()
+
         if validated_data.get('node_type') == Company.NodeType.CHAIN:
             validated_data['parent_chain'] = None
 
@@ -369,6 +383,16 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
         if password is not None:
             company.set_password(password)
             company.save(update_fields=['system_admin_password_enc'])
+
+        # Reset cached server status when server address or port changes
+        new_server = (company.server_name or '').strip()
+        new_port = (company.port_number or '443').strip()
+        if new_server != old_server or new_port != old_port:
+            company.server_status = ''
+            company.server_status_reason = ''
+            company.server_latency_ms = None
+            company.server_checked_at = None
+            company.save(update_fields=['server_status', 'server_status_reason', 'server_latency_ms', 'server_checked_at'])
 
         # Cascade operations to all branches if this company is a CHAIN
         if company.node_type == Company.NodeType.CHAIN:
