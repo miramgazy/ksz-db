@@ -379,7 +379,7 @@ class CompanyViewSet(viewsets.ModelViewSet):
     def export_excel(self, request):
         """
         Exports all companies matching active filters & ordering into an Excel (.xlsx) file.
-        Columns: Название, ИТС, CRMID, UID, Сервер, Лицензия, Версия, Статус.
+        Columns: Название, ИТС, CRMID, UID, Сервер, Лицензия, Версия, Департамент, Статус.
         """
         from django.http import HttpResponse
         from django.utils import timezone
@@ -387,7 +387,7 @@ class CompanyViewSet(viewsets.ModelViewSet):
 
         qs = self.filter_queryset(self.get_queryset())
 
-        headers = ['Название', 'ИТС', 'CRMID', 'UID', 'Сервер', 'Лицензия', 'Версия', 'Статус']
+        headers = ['Название', 'ИТС', 'CRMID', 'UID', 'Сервер', 'Лицензия', 'Версия', 'Департамент', 'Статус']
         rows = []
         for c in qs:
             has_its = bool(c.status and c.helpdesk_its == 'Да')
@@ -410,6 +410,7 @@ class CompanyViewSet(viewsets.ModelViewSet):
 
             licence_val = c.licence_type or ('Rosta' if c.software_type == 'ROSTA' else '')
             version_val = c.iiko_version or ('Rosta' if c.software_type == 'ROSTA' else '')
+            department_val = c.department or 'Запад'
             status_val = 'Активный' if c.status else 'Неактивный'
             status_style = 4 if c.status else 3
 
@@ -421,6 +422,7 @@ class CompanyViewSet(viewsets.ModelViewSet):
                 (server_display, 0),
                 (licence_val, 0),
                 (version_val, 0),
+                (department_val, 0),
                 (status_val, status_style),
             ])
 
