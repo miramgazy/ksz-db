@@ -63,6 +63,17 @@
               @click="showAnydeskRegistryModal = true"
             />
             <Button
+              label="Excel"
+              icon="pi pi-file-excel"
+              severity="success"
+              outlined
+              size="small"
+              :loading="exportingExcel"
+              :title="isFiltered ? `Экспортировать отфильтрованные заведения (${totalCount}) в Excel` : `Экспортировать все заведения (${totalCount}) в Excel`"
+              class="transition-colors cursor-pointer"
+              @click="handleExportExcel"
+            />
+            <Button
               icon="pi pi-refresh"
               severity="secondary"
               outlined
@@ -2638,53 +2649,106 @@ const loadFilterOptions = async () => {
   }
 }
 
+const exportingExcel = ref(false)
+
+const buildFilterParams = () => {
+  const params = {}
+  if (searchQuery.value.trim()) params.search = searchQuery.value.trim()
+  if (selectedSoftwareType.value) params.software_type = selectedSoftwareType.value
+  if (selectedNodeType.value) params.node_type = selectedNodeType.value
+  if (selectedChain.value) params.chain_id = selectedChain.value
+
+  const allCities = [...selectedCities.value]
+  if (selectedCity.value && !allCities.includes(selectedCity.value)) {
+    allCities.push(selectedCity.value)
+  }
+  if (allCities.length > 0) {
+    params.city = allCities.join(',')
+  }
+
+  if (selectedStatus.value !== null && selectedStatus.value !== undefined && selectedStatus.value !== '') {
+    params.status = selectedStatus.value
+  }
+  const allDepts = [...selectedDepartments.value]
+  if (selectedDepartment.value && !allDepts.includes(selectedDepartment.value)) {
+    allDepts.push(selectedDepartment.value)
+  }
+  if (allDepts.length > 0) {
+    params.department = allDepts.join(',')
+  }
+  if (selectedIts.value) params.its = selectedIts.value
+
+  const allLicTypes = [...selectedLicenceTypes.value]
+  if (selectedLicenceType.value && !allLicTypes.includes(selectedLicenceType.value)) {
+    allLicTypes.push(selectedLicenceType.value)
+  }
+  if (allLicTypes.length > 0) {
+    params.licence_type = allLicTypes.join(',')
+  }
+
+  if (selectedBusinessType.value) params.business_type = selectedBusinessType.value
+  if (selectedOrdering.value) params.ordering = selectedOrdering.value
+  if (selectedVersions.value && selectedVersions.value.length > 0) {
+    params.iiko_version = selectedVersions.value.join(',')
+  }
+  if (selectedLicenseStatuses.value && selectedLicenseStatuses.value.length > 0) {
+    params.license_status = selectedLicenseStatuses.value.join(',')
+  }
+  return params
+}
+
+const handleExportExcel = async () => {
+  exportingExcel.value = true
+  try {
+    const params = buildFilterParams()
+    const res = await companiesApi.exportExcel(params)
+
+    const blob = new Blob([res.data], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+
+    // Try to extract filename from Content-Disposition header
+    let filename = `ksz_companies_${new Date().toISOString().slice(0, 10)}.xlsx`
+    const cd = res.headers?.['content-disposition'] || ''
+    const match = cd.match(/filename="?([^"]+)"?/i)
+    if (match && match[1]) {
+      filename = match[1]
+    }
+
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', filename)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+
+    toast.add({
+      severity: 'success',
+      summary: 'Экспорт в Excel',
+      detail: `Файл ${filename} сформирован (${totalCount.value} записей)`,
+      life: 3000,
+    })
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Ошибка экспорта',
+      detail: err?.message || 'Не удалось сформировать файл Excel',
+      life: 4000,
+    })
+  } finally {
+    exportingExcel.value = false
+  }
+}
+
 const loadCompanies = async () => {
   loading.value = true
   try {
     const params = {
+      ...buildFilterParams(),
       page: currentPage.value,
       page_size: pageSize.value,
-    }
-    if (searchQuery.value.trim()) params.search = searchQuery.value.trim()
-    if (selectedSoftwareType.value) params.software_type = selectedSoftwareType.value
-    if (selectedNodeType.value) params.node_type = selectedNodeType.value
-    if (selectedChain.value) params.chain_id = selectedChain.value
-
-    const allCities = [...selectedCities.value]
-    if (selectedCity.value && !allCities.includes(selectedCity.value)) {
-      allCities.push(selectedCity.value)
-    }
-    if (allCities.length > 0) {
-      params.city = allCities.join(',')
-    }
-
-    if (selectedStatus.value !== null && selectedStatus.value !== undefined && selectedStatus.value !== '') {
-      params.status = selectedStatus.value
-    }
-    const allDepts = [...selectedDepartments.value]
-    if (selectedDepartment.value && !allDepts.includes(selectedDepartment.value)) {
-      allDepts.push(selectedDepartment.value)
-    }
-    if (allDepts.length > 0) {
-      params.department = allDepts.join(',')
-    }
-    if (selectedIts.value) params.its = selectedIts.value
-
-    const allLicTypes = [...selectedLicenceTypes.value]
-    if (selectedLicenceType.value && !allLicTypes.includes(selectedLicenceType.value)) {
-      allLicTypes.push(selectedLicenceType.value)
-    }
-    if (allLicTypes.length > 0) {
-      params.licence_type = allLicTypes.join(',')
-    }
-
-    if (selectedBusinessType.value) params.business_type = selectedBusinessType.value
-    if (selectedOrdering.value) params.ordering = selectedOrdering.value
-    if (selectedVersions.value && selectedVersions.value.length > 0) {
-      params.iiko_version = selectedVersions.value.join(',')
-    }
-    if (selectedLicenseStatuses.value && selectedLicenseStatuses.value.length > 0) {
-      params.license_status = selectedLicenseStatuses.value.join(',')
     }
 
     const res = await companiesApi.getCompanies(params)

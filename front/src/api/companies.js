@@ -40,4 +40,10 @@ export const companiesApi = {
   syncVersion(id, data = {}) {
     return client.post(`/companies/${id}/sync-version/`, data)
   },
+  exportExcel(params = {}) {
+    return client.get('/companies/export-excel/', {
+      params,
+      responseType: 'blob',
+    })
+  },
 }

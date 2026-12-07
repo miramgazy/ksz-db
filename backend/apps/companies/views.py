@@ -375,6 +375,66 @@ class CompanyViewSet(viewsets.ModelViewSet):
             'rosta_its_companies_count': rosta_its_companies_count,
         })
 
+    @action(detail=False, methods=['get'], url_path='export-excel')
+    def export_excel(self, request):
+        """
+        Exports all companies matching active filters & ordering into an Excel (.xlsx) file.
+        Columns: Название, ИТС, CRMID, UID, Сервер, Лицензия, Версия, Статус.
+        """
+        from django.http import HttpResponse
+        from django.utils import timezone
+        from .xlsx_export import build_xlsx_bytes
+
+        qs = self.filter_queryset(self.get_queryset())
+
+        headers = ['Название', 'ИТС', 'CRMID', 'UID', 'Сервер', 'Лицензия', 'Версия', 'Статус']
+        rows = []
+        for c in qs:
+            has_its = bool(c.status and c.helpdesk_its == 'Да')
+            if has_its:
+                if c.its_expires_at:
+                    its_val = f"Да (до {c.its_expires_at.strftime('%d.%m.%Y')})"
+                else:
+                    its_val = 'Да'
+                its_style = 2
+            else:
+                its_val = ''
+                its_style = 0
+
+            server_val = (c.server_name or '').strip()
+            port_val = (c.port_number or '').strip()
+            if server_val and port_val and port_val != '443':
+                server_display = f'{server_val}:{port_val}'
+            else:
+                server_display = server_val
+
+            licence_val = c.licence_type or ('Rosta' if c.software_type == 'ROSTA' else '')
+            version_val = c.iiko_version or ('Rosta' if c.software_type == 'ROSTA' else '')
+            status_val = 'Активный' if c.status else 'Неактивный'
+            status_style = 4 if c.status else 3
+
+            rows.append([
+                (c.place_name or '', 0),
+                (its_val, its_style),
+                (c.crm_id or '', 0),
+                (c.uid or '', 0),
+                (server_display, 0),
+                (licence_val, 0),
+                (version_val, 0),
+                (status_val, status_style),
+            ])
+
+        xlsx_bytes = build_xlsx_bytes(headers, rows, sheet_name='Заведения')
+        stamp = timezone.localtime(timezone.now()).strftime('%Y-%m-%d_%H-%M')
+        filename = f'ksz_companies_{stamp}.xlsx'
+
+        response = HttpResponse(
+            xlsx_bytes,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+
     def perform_create(self, serializer):
         user = self.request.user if self.request.user.is_authenticated else None
         serializer.save(updated_by=user)
