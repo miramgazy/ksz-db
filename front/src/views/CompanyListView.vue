@@ -705,7 +705,24 @@
           </Column>
 
           <!-- Server / Port - non-wrapping single line -->
-          <Column field="server_name" header="Сервер" style="min-width: 230px; white-space: nowrap">
+          <Column field="server_name" style="min-width: 230px; white-space: nowrap">
+            <template #header>
+              <div class="flex items-center justify-between gap-1.5 w-full" @click.stop>
+                <span class="font-bold text-slate-700 dark:text-slate-200">Сервер</span>
+                <button
+                  v-if="authStore.canEdit"
+                  type="button"
+                  class="w-6 h-6 rounded flex items-center justify-center transition cursor-pointer shrink-0"
+                  :class="serverCheckRunning
+                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-300 dark:border-blue-700 shadow-2xs'
+                    : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                  :title="serverCheckRunning ? 'Идёт проверка серверов — открыть статус' : 'Настройки плановой и ручной проверки серверов (06:00 / 13:00)'"
+                  @click.stop="showServerCheckModal = true"
+                >
+                  <i class="pi pi-cog text-[11px]" :class="serverCheckRunning ? 'pi-spin' : ''"></i>
+                </button>
+              </div>
+            </template>
             <template #body="{ data }">
               <div class="flex items-center gap-1.5 font-mono text-xs whitespace-nowrap">
                 <span
@@ -984,6 +1001,15 @@
       :company="techAccessCompany"
       :action-type="techAccessActionType"
       @confirm="onTechAccessConfirm"
+    />
+
+    <!-- Server Check Schedule & Filter Settings Modal -->
+    <ServerCheckSettingsModal
+      v-model="showServerCheckModal"
+      :departments="filterOptions.departments || []"
+      :versions="filterOptions.iiko_versions || []"
+      @completed="loadCompanies"
+      @running-change="serverCheckRunning = $event"
     />
 
     <!-- Quick Anydesk Launch Modal -->
@@ -1488,6 +1514,7 @@ import AnydeskVersionSelectModal from '../components/AnydeskVersionSelectModal.v
 import AnydeskRegistryModal from '../components/AnydeskRegistryModal.vue'
 import CompanyLicenseDialog from '../components/CompanyLicenseDialog.vue'
 import TechAccessModal from '../components/TechAccessModal.vue'
+import ServerCheckSettingsModal from '../components/ServerCheckSettingsModal.vue'
 import { buildClearbatUrl, buildLicenseUrl } from '../utils/techAccess'
 import { anydeskApi } from '../api/anydesk'
 import { matchesSmartSearch, convertKazakhToDigits } from '../utils/keyboard'
@@ -2767,17 +2794,11 @@ const changePage = (page) => {
   loadCompanies()
 }
 
-const SERVER_STRIP_FRESH_MS = 60 * 60 * 1000 // 1 hour
-
-const isServerStatusFresh = (data) => {
-  if (!data?.server_checked_at || !data?.server_status) return false
-  const ts = new Date(data.server_checked_at).getTime()
-  if (Number.isNaN(ts)) return false
-  return (Date.now() - ts) < SERVER_STRIP_FRESH_MS
-}
+const showServerCheckModal = ref(false)
+const serverCheckRunning = ref(false)
 
 const getServerStripClass = (data) => {
-  if (!isServerStatusFresh(data)) {
+  if (!data?.server_checked_at || !data?.server_status) {
     return 'bg-slate-300 dark:bg-slate-600'
   }
   if (data.server_status === 'online') {
@@ -2797,11 +2818,6 @@ const getServerStripTooltip = (data) => {
   const timeStr = Number.isNaN(dt.getTime())
     ? ''
     : dt.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-  const fresh = isServerStatusFresh(data)
-  if (!fresh) {
-    const prevLabel = data.server_status === 'online' ? 'был доступен' : 'был недоступен'
-    return `Статус устарел (> 1 ч): ранее ${prevLabel}${timeStr ? ` • проверено ${timeStr}` : ''}`
-  }
   if (data.server_status === 'online') {
     const details = []
     if (data.server_status_reason) details.push(data.server_status_reason)

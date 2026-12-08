@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Company, AnydeskStation, IikoDistribution, City, BusinessType, LicenceType, Department, AnydeskVersion, ServiceType, CompanyService, QuickAnydeskHistory
+from .models import Company, AnydeskStation, IikoDistribution, City, BusinessType, LicenceType, Department, AnydeskVersion, ServiceType, CompanyService, QuickAnydeskHistory, ServerCheckConfig
 from apps.common.crypto import encrypt_password, decrypt_password
 from .utils import clean_iiko_version, get_distribution_link
 
@@ -450,4 +450,94 @@ class QuickAnydeskHistorySerializer(serializers.ModelSerializer):
         model = QuickAnydeskHistory
         fields = ('id', 'anydesk_id', 'company_name', 'created_at', 'updated_at')
         read_only_fields = ('id', 'created_at', 'updated_at')
+
+
+class ServerCheckConfigSerializer(serializers.ModelSerializer):
+    updated_by_name = serializers.SerializerMethodField()
+    matching_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ServerCheckConfig
+        fields = (
+            'id', 'schedule_enabled', 'schedule_times', 'timeout_seconds',
+            'departments', 'statuses', 'license_statuses', 'iiko_versions',
+            'is_running', 'last_run_started_at', 'last_run_finished_at',
+            'last_run_trigger', 'last_scheduled_slot',
+            'total_targets', 'checked_count', 'online_count', 'offline_count',
+            'matching_count', 'updated_at', 'updated_by_name',
+        )
+        read_only_fields = (
+            'id', 'is_running', 'last_run_started_at', 'last_run_finished_at',
+            'last_run_trigger', 'last_scheduled_slot',
+            'total_targets', 'checked_count', 'online_count', 'offline_count',
+            'matching_count', 'updated_at', 'updated_by_name',
+        )
+
+    def get_updated_by_name(self, obj):
+        if not obj.updated_by:
+            return None
+        return obj.updated_by.full_name or obj.updated_by.username
+
+    def get_matching_count(self, obj):
+        from .server_check import filter_companies_for_server_check
+        return filter_companies_for_server_check(
+            departments=obj.departments,
+            statuses=obj.statuses,
+            license_statuses=obj.license_statuses,
+            iiko_versions=obj.iiko_versions,
+        ).count()
+
+    def validate_timeout_seconds(self, value):
+        try:
+            v = int(value)
+        except (TypeError, ValueError):
+            raise serializers.ValidationError('Укажите корректный таймаут в секундах.')
+        return max(1, min(v, 15))
+
+    def validate_schedule_times(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError('Ожидается список времени запуска в формате ЧЧ:ММ.')
+        normalized = []
+        seen = set()
+        for item in value:
+            raw = str(item or '').strip()
+            if not raw:
+                continue
+            parts = raw.split(':')
+            if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
+                raise serializers.ValidationError(f'Некорректный формат времени «{raw}». Используйте ЧЧ:ММ.')
+            hh, mm = int(parts[0]), int(parts[1])
+            if not (0 <= hh <= 23 and 0 <= mm <= 59):
+                raise serializers.ValidationError(f'Некорректное время «{raw}». Допустимо от 00:00 до 23:59.')
+            fmt = f'{hh:02d}:{mm:02d}'
+            if fmt not in seen:
+                seen.add(fmt)
+                normalized.append(fmt)
+        if len(normalized) > 12:
+            raise serializers.ValidationError('Можно указать не более 12 слотов времени запуска.')
+        normalized.sort()
+        return normalized or ['06:00', '13:00']
+
+    def validate_departments(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError('Ожидается список департаментов.')
+        return [str(v).strip() for v in value if str(v).strip()]
+
+    def validate_statuses(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError('Ожидается список статусов.')
+        allowed = {'active', 'inactive'}
+        return [str(v).strip().lower() for v in value if str(v).strip().lower() in allowed]
+
+    def validate_license_statuses(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError('Ожидается список состояний лицензии.')
+        allowed = {'active', 'error', 'expired', 'not_requested'}
+        return [str(v).strip().lower() for v in value if str(v).strip().lower() in allowed]
+
+    def validate_iiko_versions(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError('Ожидается список версий iiko.')
+        return [str(v).strip() for v in value if str(v).strip()]
+
 

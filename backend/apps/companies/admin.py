@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Company, AnydeskStation, IikoDistribution, QuickAnydeskHistory, LicenceType
+from .models import Company, AnydeskStation, IikoDistribution, QuickAnydeskHistory, LicenceType, ServerCheckConfig
 
 class AnydeskStationInline(admin.TabularInline):
     model = AnydeskStation
@@ -34,3 +34,7 @@ class LicenceTypeAdmin(admin.ModelAdmin):
     list_display = ('id', 'name', 'requires_tech_access', 'created_at')
     list_filter = ('requires_tech_access',)
     search_fields = ('name',)
+
+@admin.register(ServerCheckConfig)
+class ServerCheckConfigAdmin(admin.ModelAdmin):
+    list_display = ('id', 'schedule_enabled', 'schedule_times', 'timeout_seconds', 'is_running', 'last_run_started_at', 'checked_count', 'total_targets')

@@ -46,4 +46,16 @@ export const companiesApi = {
       responseType: 'blob',
     })
   },
+  getServerCheckConfig() {
+    return client.get('/companies/server-check-config/')
+  },
+  updateServerCheckConfig(data) {
+    return client.patch('/companies/server-check-config/', data)
+  },
+  previewServerCheckCount(data) {
+    return client.post('/companies/server-check-config/preview-count/', data)
+  },
+  runServerCheckNow() {
+    return client.post('/companies/server-check-config/run-now/')
+  },
 }

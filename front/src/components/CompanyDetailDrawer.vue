@@ -1492,10 +1492,7 @@ const isCopyMode = ref(false)
 const saving = ref(false)
 const showPassword = ref(false)
 
-// Live background check for iiko Server availability (shared DB cache: 1h online, 10m offline)
-const SERVER_ONLINE_TTL_MS = 60 * 60 * 1000 // 1 hour
-const SERVER_OFFLINE_TTL_MS = 10 * 60 * 1000 // 10 minutes
-
+// iiko Server availability status (shows saved DB status permanently; auto-checks only if never checked before, or on force click)
 const serverStatus = ref('idle') // 'idle' | 'checking' | 'online' | 'offline'
 const serverStatusInfo = ref(null)
 let serverCheckSeq = 0
@@ -1516,21 +1513,16 @@ const checkServerAvailability = async (comp, { force = false } = {}) => {
     return
   }
 
-  // Use shared DB status from company payload if still fresh (no extra API call)
+  // Always show last saved DB status without expiring; only auto-probe if never checked before
   if (!force && comp.server_checked_at && (comp.server_status === 'online' || comp.server_status === 'offline')) {
     const checkedTs = new Date(comp.server_checked_at).getTime()
-    if (!Number.isNaN(checkedTs)) {
-      const ttl = comp.server_status === 'online' ? SERVER_ONLINE_TTL_MS : SERVER_OFFLINE_TTL_MS
-      if ((Date.now() - checkedTs) < ttl) {
-        serverStatus.value = comp.server_status
-        serverStatusInfo.value = {
-          reason: comp.server_status_reason || (comp.server_status === 'online' ? 'HTTP 200' : 'Сервер недоступен'),
-          latency_ms: comp.server_latency_ms,
-          checkedAt: checkedTs,
-        }
-        return
-      }
+    serverStatus.value = comp.server_status
+    serverStatusInfo.value = {
+      reason: comp.server_status_reason || (comp.server_status === 'online' ? 'HTTP 200' : 'Сервер недоступен'),
+      latency_ms: comp.server_latency_ms,
+      checkedAt: Number.isNaN(checkedTs) ? null : checkedTs,
     }
+    return
   }
 
   serverStatus.value = 'checking'

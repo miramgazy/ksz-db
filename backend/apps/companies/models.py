@@ -535,3 +535,58 @@ class QuickAnydeskHistory(models.Model):
         return obj
 
 
+def default_schedule_times():
+    return ['06:00', '13:00']
+
+
+class ServerCheckConfig(models.Model):
+    """
+    Singleton configuration and run state for scheduled (06:00 / 13:00) and manual
+    batch iiko server availability checks.
+    Empty filter list [] means "All values selected".
+    """
+    schedule_enabled = models.BooleanField(default=True, verbose_name='Расписание включено')
+    schedule_times = models.JSONField(default=default_schedule_times, blank=True, verbose_name='Время запуска (Asia/Almaty)')
+    timeout_seconds = models.PositiveSmallIntegerField(default=3, verbose_name='Таймаут на 1 сервер (сек)')
+
+    # Filter criteria (empty list = all selected)
+    departments = models.JSONField(default=list, blank=True, verbose_name='Департаменты')
+    statuses = models.JSONField(default=list, blank=True, verbose_name='Статусы заведений (active/inactive)')
+    license_statuses = models.JSONField(default=list, blank=True, verbose_name='Состояние лицензии')
+    iiko_versions = models.JSONField(default=list, blank=True, verbose_name='Версии iiko')
+
+    # Batch run tracking
+    is_running = models.BooleanField(default=False, verbose_name='Проверка выполняется')
+    last_run_started_at = models.DateTimeField(null=True, blank=True, verbose_name='Начало последнего запуска')
+    last_run_finished_at = models.DateTimeField(null=True, blank=True, verbose_name='Завершение последнего запуска')
+    last_run_trigger = models.CharField(max_length=20, blank=True, default='', verbose_name='Тип запуска (scheduled/manual)')
+    last_scheduled_slot = models.CharField(max_length=32, blank=True, default='', verbose_name='Последний выполненный слот расписания')
+    total_targets = models.IntegerField(default=0, verbose_name='Всего серверов к проверке')
+    checked_count = models.IntegerField(default=0, verbose_name='Проверено серверов')
+    online_count = models.IntegerField(default=0, verbose_name='Доступно (online)')
+    offline_count = models.IntegerField(default=0, verbose_name='Недоступно (offline)')
+
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Обновлено')
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updated_server_check_configs',
+        verbose_name='Изменил'
+    )
+
+    class Meta:
+        verbose_name = 'Настройки проверки серверов'
+        verbose_name_plural = 'Настройки проверки серверов'
+
+    def __str__(self):
+        return f"ServerCheckConfig (running={self.is_running}, times={self.schedule_times})"
+
+    @classmethod
+    def get_solo(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+

@@ -491,25 +491,16 @@ class CompanyViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'], url_path='check-server')
     def check_server(self, request, pk=None):
         """
-        Probes the company's iiko Server URL (https://{server}:{port}/resto)
-        with shared DB caching across all users:
-        - online status is cached for 1 hour
-        - offline status is cached for 10 minutes
-        Pass ?force=1 to bypass cache and re-probe immediately.
+        Probes the company's iiko Server URL (https://{server}:{port}/resto) with 3s timeout.
+        - Without ?force=1: returns last saved DB status immediately if already checked once;
+          probes live only if the server has never been checked yet.
+        - With ?force=1: probes live immediately and updates DB.
         """
-        import ipaddress
-        import socket
-        import ssl
-        import time
-        import urllib.error
-        import urllib.request
-        from datetime import timedelta
-        from urllib.parse import urlparse
-        from django.utils import timezone
+        from .models import ServerCheckConfig
+        from .server_check import probe_and_save_company, DEFAULT_TIMEOUT_SECONDS
 
         company = self.get_object()
         raw_server = (company.server_name or '').strip()
-        port = (company.port_number or '443').strip() or '443'
         force = str(request.query_params.get('force', '')).lower() in ('1', 'true', 'yes')
 
         if not raw_server:
@@ -524,162 +515,79 @@ class CompanyViewSet(viewsets.ModelViewSet):
                 'cached': False,
             })
 
-        # Shared DB cache check (online: 1 hour, offline: 10 minutes)
         if not force and company.server_checked_at and company.server_status in ('online', 'offline'):
-            ttl = timedelta(hours=1) if company.server_status == 'online' else timedelta(minutes=10)
-            if (timezone.now() - company.server_checked_at) < ttl:
-                return Response({
-                    'status': company.server_status,
-                    'available': company.server_status == 'online',
-                    'reason': company.server_status_reason or ('HTTP 200' if company.server_status == 'online' else 'Сервер недоступен'),
-                    'http_status': None,
-                    'latency_ms': company.server_latency_ms,
-                    'checked_at': company.server_checked_at.isoformat(),
-                    'checked_url': '',
-                    'cached': True,
-                })
-
-        def save_and_respond(status_val, available, reason, http_status=None, latency_ms=None, checked_url='', persist=True):
-            checked_at = timezone.now()
-            if persist and status_val in ('online', 'offline'):
-                Company.objects.filter(pk=company.pk).update(
-                    server_status=status_val,
-                    server_status_reason=(reason or '')[:255],
-                    server_latency_ms=latency_ms,
-                    server_checked_at=checked_at,
-                )
             return Response({
-                'status': status_val,
-                'available': available,
-                'reason': reason,
-                'http_status': http_status,
-                'latency_ms': latency_ms,
-                'checked_at': checked_at.isoformat() if persist else None,
-                'checked_url': checked_url,
-                'cached': False,
+                'status': company.server_status,
+                'available': company.server_status == 'online',
+                'reason': company.server_status_reason or ('HTTP 200' if company.server_status == 'online' else 'Сервер недоступен'),
+                'http_status': None,
+                'latency_ms': company.server_latency_ms,
+                'checked_at': company.server_checked_at.isoformat(),
+                'checked_url': '',
+                'cached': True,
             })
 
-        preferred_scheme = 'https'
-        host = raw_server
-        if host.startswith('http://'):
-            preferred_scheme = 'http'
-            parsed = urlparse(host)
-            host = parsed.hostname or host[len('http://'):].split('/')[0].split(':')[0]
-            if parsed.port:
-                port = str(parsed.port)
-        elif host.startswith('https://'):
-            parsed = urlparse(host)
-            host = parsed.hostname or host[len('https://'):].split('/')[0].split(':')[0]
-            if parsed.port:
-                port = str(parsed.port)
-        else:
-            host = host.split('/')[0]
-            if ':' in host and host.count(':') == 1:
-                host, inline_port = host.split(':', 1)
-                if inline_port.isdigit():
-                    port = inline_port
+        cfg = ServerCheckConfig.get_solo()
+        timeout = cfg.timeout_seconds or DEFAULT_TIMEOUT_SECONDS
+        result = probe_and_save_company(company, timeout=timeout)
+        return Response(result)
 
-        host = host.strip()
-        if not host:
-            return save_and_respond('unknown', False, 'Некорректный адрес сервера', persist=False)
+    @action(detail=False, methods=['get', 'patch', 'put'], url_path='server-check-config')
+    def server_check_config(self, request):
+        """
+        GET: returns singleton ServerCheckConfig + matching_count + live run progress.
+        PATCH/PUT (MANAGER & SUPERADMIN only): updates filter parameters & schedule_enabled.
+        """
+        from .models import ServerCheckConfig
+        from .serializers import ServerCheckConfigSerializer
 
-        # SSRF guard: block loopback and link-local metadata endpoints
-        if host.lower() in ('localhost', 'localhost.localdomain'):
-            return save_and_respond('offline', False, 'Проверка локального адреса запрещена', persist=False)
+        cfg = ServerCheckConfig.get_solo()
+        if request.method == 'GET':
+            return Response(ServerCheckConfigSerializer(cfg).data)
 
-        try:
-            ip_obj = ipaddress.ip_address(host)
-            if ip_obj.is_loopback or ip_obj.is_link_local:
-                return save_and_respond('offline', False, 'Проверка служебного IP запрещена', persist=False)
-        except ValueError:
-            pass
-
-        def probe(target_url):
-            t0 = time.monotonic()
-            ctx = ssl._create_unverified_context()
-            req = urllib.request.Request(
-                target_url,
-                method='GET',
-                headers={'User-Agent': 'KSZ-DB-ServerCheck/1.0'},
+        if getattr(request.user, 'role', '') not in ('SUPERADMIN', 'MANAGER'):
+            return Response(
+                {'detail': 'Изменение настроек проверки серверов доступно только менеджеру и администратору.'},
+                status=status.HTTP_403_FORBIDDEN,
             )
-            with urllib.request.urlopen(req, timeout=5, context=ctx) as resp:
-                http_code = resp.getcode()
-                resp.read(512)
-                latency = int(round((time.monotonic() - t0) * 1000))
-                return http_code, latency
 
-        url = f"{preferred_scheme}://{host}:{port}/resto"
-        t_start = time.monotonic()
-        try:
-            http_code, latency_ms = probe(url)
-            available = 200 <= http_code < 400
-            return save_and_respond(
-                'online' if available else 'offline',
-                available,
-                f'HTTP {http_code}' if available else f'Сервер вернул код HTTP {http_code}',
-                http_status=http_code,
-                latency_ms=latency_ms,
-                checked_url=url,
-            )
-        except urllib.error.HTTPError as e:
-            latency_ms = int(round((time.monotonic() - t_start) * 1000))
-            code = e.code
-            if code == 401:
-                return save_and_respond(
-                    'online', True, 'HTTP 401 (Сервер отвечает)',
-                    http_status=code, latency_ms=latency_ms, checked_url=url,
-                )
-            reason_map = {
-                404: 'HTTP 404 (Сервер не найден или остановлен)',
-                500: 'HTTP 500 (Внутренняя ошибка сервера)',
-                502: 'HTTP 502 (Bad Gateway — сервер не запущен)',
-                503: 'HTTP 503 (Сервис недоступен)',
-                504: 'HTTP 504 (Таймаут шлюза — сервер не отвечает)',
-            }
-            return save_and_respond(
-                'offline', False, reason_map.get(code, f'HTTP {code}'),
-                http_status=code, latency_ms=latency_ms, checked_url=url,
-            )
-        except urllib.error.URLError as e:
-            if preferred_scheme == 'https' and port != '443' and isinstance(e.reason, ssl.SSLError):
-                http_url = f"http://{host}:{port}/resto"
-                try:
-                    http_code, latency_ms = probe(http_url)
-                    available = 200 <= http_code < 400
-                    return save_and_respond(
-                        'online' if available else 'offline',
-                        available,
-                        f'HTTP {http_code}' if available else f'Сервер вернул код HTTP {http_code}',
-                        http_status=http_code,
-                        latency_ms=latency_ms,
-                        checked_url=http_url,
-                    )
-                except Exception:
-                    pass
+        serializer = ServerCheckConfigSerializer(cfg, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(updated_by=request.user)
+        return Response(serializer.data)
 
-            latency_ms = int(round((time.monotonic() - t_start) * 1000))
-            err_reason = e.reason
-            if isinstance(err_reason, socket.gaierror):
-                msg = 'Домен не найден (сервер не запущен или удалён)'
-            elif isinstance(err_reason, (socket.timeout, TimeoutError)):
-                msg = 'Превышено время ожидания ответа (5 сек)'
-            elif isinstance(err_reason, ConnectionRefusedError):
-                msg = 'Соединение отклонено сервером'
-            else:
-                msg = f'Сервер недоступен ({err_reason})'
-            return save_and_respond('offline', False, msg, latency_ms=latency_ms, checked_url=url)
-        except (socket.timeout, TimeoutError):
-            latency_ms = int(round((time.monotonic() - t_start) * 1000))
-            return save_and_respond(
-                'offline', False, 'Превышено время ожидания ответа (5 сек)',
-                latency_ms=latency_ms, checked_url=url,
+    @action(detail=False, methods=['post'], url_path='server-check-config/preview-count')
+    def server_check_preview_count(self, request):
+        """Returns live count of companies matching unsaved filter selections in the settings modal."""
+        from .server_check import filter_companies_for_server_check
+
+        count = filter_companies_for_server_check(
+            departments=request.data.get('departments', []),
+            statuses=request.data.get('statuses', []),
+            license_statuses=request.data.get('license_statuses', []),
+            iiko_versions=request.data.get('iiko_versions', []),
+        ).count()
+        return Response({'matching_count': count})
+
+    @action(detail=False, methods=['post'], url_path='server-check-config/run-now')
+    def server_check_run_now(self, request):
+        """Manually starts a background threaded batch server check using saved ServerCheckConfig."""
+        from .models import ServerCheckConfig
+        from .serializers import ServerCheckConfigSerializer
+        from .server_check import start_batch_server_check
+
+        if getattr(request.user, 'role', '') not in ('SUPERADMIN', 'MANAGER'):
+            return Response(
+                {'detail': 'Запуск массовой проверки серверов доступен только менеджеру и администратору.'},
+                status=status.HTTP_403_FORBIDDEN,
             )
-        except Exception as e:
-            latency_ms = int(round((time.monotonic() - t_start) * 1000))
-            return save_and_respond(
-                'offline', False, f'Ошибка подключения: {e}',
-                latency_ms=latency_ms, checked_url=url,
-            )
+
+        res = start_batch_server_check(trigger='manual')
+        cfg = ServerCheckConfig.get_solo()
+        data = ServerCheckConfigSerializer(cfg).data
+        data['started'] = res.get('started', False)
+        data['start_reason'] = res.get('reason', '')
+        return Response(data)
 
     @action(detail=True, methods=['get', 'post'], url_path='license-data')
     def license_data(self, request, pk=None):
