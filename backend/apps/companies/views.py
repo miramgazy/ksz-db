@@ -229,6 +229,21 @@ class CompanyViewSet(viewsets.ModelViewSet):
                     matched_ids.append(cid)
             qs = qs.filter(id__in=matched_ids)
 
+        # Filter by server_status (online, offline, unchecked)
+        server_status_param = self.request.query_params.get('server_status')
+        if server_status_param:
+            ss_list = [s.strip().lower() for s in server_status_param.split(',') if s.strip()]
+            if ss_list:
+                ss_q = Q()
+                if 'online' in ss_list:
+                    ss_q |= Q(server_status='online', server_checked_at__isnull=False)
+                if 'offline' in ss_list:
+                    ss_q |= Q(server_status='offline', server_checked_at__isnull=False)
+                if 'unchecked' in ss_list:
+                    ss_q |= Q(server_status='') | Q(server_status__isnull=True) | Q(server_checked_at__isnull=True)
+                if ss_q:
+                    qs = qs.filter(ss_q)
+
         ordering = self.request.query_params.get('ordering', '')
         if not ordering or ordering == 'chain_smart':
             # Default smart sort:

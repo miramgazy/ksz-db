@@ -389,9 +389,9 @@
           />
         </div>
 
-        <!-- Active Column Filters Banner (City, Versions, Licence Type, License Status, Department) -->
+        <!-- Active Column Filters Banner (City, Versions, Licence Type, License Status, Department, Server Status) -->
         <div
-          v-if="selectedCities.length > 0 || selectedVersions.length > 0 || selectedLicenceTypes.length > 0 || selectedLicenseStatuses.length > 0 || selectedDepartments.length > 0"
+          v-if="selectedCities.length > 0 || selectedVersions.length > 0 || selectedLicenceTypes.length > 0 || selectedLicenseStatuses.length > 0 || selectedDepartments.length > 0 || selectedServerStatuses.length > 0"
           class="mt-3 flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
         >
           <span class="text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-1">
@@ -474,6 +474,22 @@
               class="hover:text-amber-950 dark:hover:text-white cursor-pointer ml-0.5"
               title="Сбросить фильтр лицензий"
               @click="clearLicenseStatusFilter"
+            >
+              <i class="pi pi-times text-[10px]"></i>
+            </button>
+          </span>
+
+          <!-- Server Status Filter Tag -->
+          <span
+            v-if="selectedServerStatuses.length > 0"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-medium"
+          >
+            <span>Состояние сервера: <strong>{{ getSelectedServerStatusesLabels() }}</strong></span>
+            <button
+              type="button"
+              class="hover:text-emerald-950 dark:hover:text-white cursor-pointer ml-0.5"
+              title="Сбросить фильтр состояния сервера"
+              @click="clearServerStatusFilter"
             >
               <i class="pi pi-times text-[10px]"></i>
             </button>
@@ -709,18 +725,37 @@
             <template #header>
               <div class="flex items-center justify-between gap-1.5 w-full" @click.stop>
                 <span class="font-bold text-slate-700 dark:text-slate-200">Сервер</span>
-                <button
-                  v-if="authStore.canEdit"
-                  type="button"
-                  class="w-6 h-6 rounded flex items-center justify-center transition cursor-pointer shrink-0"
-                  :class="serverCheckRunning
-                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-300 dark:border-blue-700 shadow-2xs'
-                    : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'"
-                  :title="serverCheckRunning ? 'Идёт проверка серверов — открыть статус' : 'Настройки плановой и ручной проверки серверов (06:00 / 13:00)'"
-                  @click.stop="showServerCheckModal = true"
-                >
-                  <i class="pi pi-cog text-[11px]" :class="serverCheckRunning ? 'pi-spin' : ''"></i>
-                </button>
+                <div class="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    class="relative w-6 h-6 rounded flex items-center justify-center transition cursor-pointer shrink-0"
+                    :class="selectedServerStatuses.length > 0
+                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-700 shadow-2xs'
+                      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                    :title="selectedServerStatuses.length > 0 ? `Фильтр состояния сервера: выбрано ${selectedServerStatuses.length}` : 'Фильтр по состоянию сервера'"
+                    @click.stop="toggleServerStatusPopover"
+                  >
+                    <i class="pi pi-filter text-[11px]"></i>
+                    <span
+                      v-if="selectedServerStatuses.length > 0"
+                      class="absolute -top-1.5 -right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-bold flex items-center justify-center shadow-xs"
+                    >
+                      {{ selectedServerStatuses.length }}
+                    </span>
+                  </button>
+                  <button
+                    v-if="authStore.canEdit"
+                    type="button"
+                    class="w-6 h-6 rounded flex items-center justify-center transition cursor-pointer shrink-0"
+                    :class="serverCheckRunning
+                      ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-300 dark:border-blue-700 shadow-2xs'
+                      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                    :title="serverCheckRunning ? 'Идёт проверка серверов — открыть статус' : 'Настройки плановой и ручной проверки серверов'"
+                    @click.stop="showServerCheckModal = true"
+                  >
+                    <i class="pi pi-cog text-[11px]" :class="serverCheckRunning ? 'pi-spin' : ''"></i>
+                  </button>
+                </div>
               </div>
             </template>
             <template #body="{ data }">
@@ -1252,6 +1287,64 @@
       </div>
     </Popover>
 
+    <!-- Column Header Filter: Server Status Popover -->
+    <Popover ref="serverStatusPopover">
+      <div class="w-64 p-2 flex flex-col gap-2 text-xs">
+        <div class="flex items-center justify-between pb-1.5 border-b border-slate-100 dark:border-slate-800">
+          <span class="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+            <i class="pi pi-server text-emerald-600 dark:text-emerald-400 text-xs"></i>
+            Состояние сервера
+          </span>
+          <button
+            v-if="selectedServerStatuses.length > 0"
+            type="button"
+            class="text-[11px] text-rose-500 hover:text-rose-700 dark:hover:text-rose-400 cursor-pointer font-medium"
+            @click="clearServerStatusFilter"
+          >
+            Сбросить ({{ selectedServerStatuses.length }})
+          </button>
+        </div>
+
+        <!-- Select All / Deselect All Checkbox -->
+        <div class="flex items-center justify-between px-1.5 py-1 bg-slate-50 dark:bg-slate-800/60 rounded border border-slate-200/70 dark:border-slate-700/70 select-none">
+          <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-200 text-xs">
+            <Checkbox
+              :binary="true"
+              :modelValue="isAllServerStatusesSelected"
+              :indeterminate="isServerStatusesIndeterminate"
+              @change="toggleSelectAllServerStatuses"
+            />
+            <span>Выбрать все</span>
+          </label>
+          <span class="text-[10px] text-slate-400 font-mono">
+            {{ selectedServerStatuses.length }} / {{ serverStatusOptions.length }}
+          </span>
+        </div>
+
+        <!-- Checkbox list of server statuses -->
+        <div class="flex flex-col gap-1 pt-1">
+          <label
+            v-for="st in serverStatusOptions"
+            :key="st.value"
+            class="flex items-center justify-between p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer select-none transition"
+          >
+            <div class="flex items-center gap-2">
+              <Checkbox
+                v-model="selectedServerStatuses"
+                :value="st.value"
+                @change="onServerStatusFilterChange"
+              />
+              <span class="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200">
+                <span :class="st.dotClass" class="w-2.5 h-2.5 rounded-full inline-block shrink-0"></span>
+                <span>{{ st.label }}</span>
+              </span>
+            </div>
+            <span class="text-[10px] text-slate-400 dark:text-slate-500 font-mono">{{ st.desc }}</span>
+          </label>
+        </div>
+      </div>
+    </Popover>
+
     <!-- Column Header Filter: City Popover -->
     <Popover ref="cityPopover">
       <div class="w-64 p-2 flex flex-col gap-2 text-xs">
@@ -1650,9 +1743,17 @@ const isFiltered = computed(() => {
     searchQuery.value.trim() ||
     selectedChain.value ||
     selectedCity.value ||
+    selectedCities.value.length > 0 ||
     selectedDepartment.value ||
+    selectedDepartments.value.length > 0 ||
     (selectedStatus.value !== null && selectedStatus.value !== undefined && selectedStatus.value !== '') ||
     selectedIts.value ||
+    selectedLicenceType.value ||
+    selectedLicenceTypes.value.length > 0 ||
+    selectedBusinessType.value ||
+    selectedVersions.value.length > 0 ||
+    selectedLicenseStatuses.value.length > 0 ||
+    selectedServerStatuses.value.length > 0 ||
     selectedNodeType.value
   )
 })
@@ -1673,6 +1774,7 @@ const hasActiveFiltersOrSort = computed(() => {
     selectedBusinessType.value ||
     selectedVersions.value.length > 0 ||
     selectedLicenseStatuses.value.length > 0 ||
+    selectedServerStatuses.value.length > 0 ||
     (selectedOrdering.value && selectedOrdering.value !== 'chain_smart')
   )
 })
@@ -1855,6 +1957,55 @@ const clearLicenseStatusFilter = () => {
 const getSelectedLicenseStatusesLabels = () => {
   return selectedLicenseStatuses.value
     .map(val => licenseStatusOptions.find(o => o.value === val)?.label || val)
+    .join(', ')
+}
+
+// Column header filters: server_status
+const serverStatusPopover = ref(null)
+const selectedServerStatuses = ref([])
+
+const serverStatusOptions = [
+  { value: 'online', label: 'Доступен', desc: 'Online', dotClass: 'bg-emerald-500' },
+  { value: 'offline', label: 'Недоступен', desc: 'Offline', dotClass: 'bg-rose-500' },
+  { value: 'unchecked', label: 'Не проверялся', desc: 'Нет данных', dotClass: 'bg-slate-400' },
+]
+
+const isAllServerStatusesSelected = computed(() => {
+  return serverStatusOptions.length > 0 && serverStatusOptions.every(st => selectedServerStatuses.value.includes(st.value))
+})
+
+const isServerStatusesIndeterminate = computed(() => {
+  const count = selectedServerStatuses.value.length
+  return count > 0 && count < serverStatusOptions.length
+})
+
+const toggleSelectAllServerStatuses = () => {
+  if (isAllServerStatusesSelected.value) {
+    selectedServerStatuses.value = []
+  } else {
+    selectedServerStatuses.value = serverStatusOptions.map(st => st.value)
+  }
+  onServerStatusFilterChange()
+}
+
+const toggleServerStatusPopover = (event) => {
+  serverStatusPopover.value?.toggle(event)
+}
+
+const onServerStatusFilterChange = () => {
+  currentPage.value = 1
+  loadCompanies()
+}
+
+const clearServerStatusFilter = () => {
+  selectedServerStatuses.value = []
+  currentPage.value = 1
+  loadCompanies()
+}
+
+const getSelectedServerStatusesLabels = () => {
+  return selectedServerStatuses.value
+    .map(val => serverStatusOptions.find(o => o.value === val)?.label || val)
     .join(', ')
 }
 
@@ -2607,6 +2758,7 @@ const resetAllFiltersAndSorting = () => {
   selectedLicenceTypes.value = []
   licenceTypeSearchQuery.value = ''
   selectedLicenseStatuses.value = []
+  selectedServerStatuses.value = []
   currentPage.value = 1
   loadCompanies()
   toast.add({
@@ -2720,6 +2872,9 @@ const buildFilterParams = () => {
   }
   if (selectedLicenseStatuses.value && selectedLicenseStatuses.value.length > 0) {
     params.license_status = selectedLicenseStatuses.value.join(',')
+  }
+  if (selectedServerStatuses.value && selectedServerStatuses.value.length > 0) {
+    params.server_status = selectedServerStatuses.value.join(',')
   }
   return params
 }
