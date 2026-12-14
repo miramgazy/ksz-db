@@ -1637,7 +1637,7 @@ const loading = ref(false)
 const companies = ref([])
 const totalCount = ref(0)
 const currentPage = ref(1)
-const pageSize = ref(20)
+const pageSize = ref(50)
 const pageSizeOptions = [
   { label: '20', value: 20 },
   { label: '50', value: 50 },
