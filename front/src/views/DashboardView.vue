@@ -243,82 +243,6 @@
               </div>
             </div>
           </div>
-
-          <!-- By Department Distribution -->
-          <div class="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                <i class="pi pi-compass text-teal-600 dark:text-teal-400 text-xs"></i>
-                <span>Распределение по департаментам</span>
-              </h3>
-              <div class="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-                <span class="flex items-center gap-1">
-                  <span class="w-2.5 h-2.5 rounded-xs bg-emerald-500"></span> Активные
-                </span>
-                <span class="flex items-center gap-1">
-                  <span class="w-2.5 h-2.5 rounded-xs bg-rose-400/80"></span> Неактивные
-                </span>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-              <div
-                v-for="dept in data.overview.by_department"
-                :key="dept.name"
-                class="p-3 rounded-lg bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 flex flex-col gap-2"
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">{{ dept.name }}</span>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <span
-                      v-if="isIiko"
-                      class="inline-flex items-center gap-1 text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
-                      :title="`Серверы активных заведений — Включено (online): ${dept.servers_online ?? 0} / Отключено (offline): ${dept.servers_offline ?? 0} • Не проверено: ${dept.servers_unchecked ?? 0}`"
-                    >
-                      <i class="pi pi-server text-[9px] text-slate-400"></i>
-                      <span class="font-bold text-emerald-600 dark:text-emerald-400">{{ dept.servers_online ?? 0 }}</span>
-                      <span class="text-slate-400">/</span>
-                      <span class="font-bold text-rose-600 dark:text-rose-400">{{ dept.servers_offline ?? 0 }}</span>
-                    </span>
-                    <span class="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
-                      {{ dept.total }}
-                    </span>
-                  </div>
-                </div>
-
-                <!-- Stacked Progress Bar -->
-                <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden flex">
-                  <div
-                    class="h-full bg-emerald-500 transition-all duration-300"
-                    :style="{ width: deptBarWidth(dept.active) }"
-                    :title="`Активные: ${dept.active}`"
-                  ></div>
-                  <div
-                    class="h-full bg-rose-400/80 transition-all duration-300"
-                    :style="{ width: deptBarWidth(dept.inactive) }"
-                    :title="`Неактивные: ${dept.inactive}`"
-                  ></div>
-                </div>
-
-                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-                  <div class="flex items-center gap-2.5">
-                    <span class="text-emerald-700 dark:text-emerald-400 font-semibold">
-                      Акт: {{ dept.active }}
-                    </span>
-                    <span class="text-rose-600 dark:text-rose-400">
-                      Неакт: {{ dept.inactive }}
-                    </span>
-                  </div>
-                  <div v-if="isIiko" class="flex items-center gap-2 text-slate-500 dark:text-slate-400">
-                    <span title="Активные RMS / Chain">RMS {{ dept.rms_active }} • Ch {{ dept.chain_active }}</span>
-                    <span v-if="dept.fronts_active > 0" class="text-indigo-600 dark:text-indigo-400 font-semibold" title="Фронты RMS (Front Fast Food)">
-                      • {{ dept.fronts_active }} фр.
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
         </section>
 
         <!-- ========================================================= -->
@@ -564,6 +488,149 @@
                 </tr>
               </tbody>
             </table>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- BLOCK 3: Departments (2/3) + Licence Types (1/3)          -->
+        <!-- ========================================================= -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- By Department Distribution (2/3) -->
+          <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <i class="pi pi-compass text-teal-600 dark:text-teal-400 text-xs"></i>
+                <span>Распределение по департаментам</span>
+              </h3>
+              <div class="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                <span class="flex items-center gap-1">
+                  <span class="w-2.5 h-2.5 rounded-xs bg-emerald-500"></span> Активные
+                </span>
+                <span class="flex items-center gap-1">
+                  <span class="w-2.5 h-2.5 rounded-xs bg-rose-400/80"></span> Неактивные
+                </span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div
+                v-for="dept in data.overview.by_department"
+                :key="dept.name"
+                class="p-3 rounded-lg bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 flex flex-col gap-2"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">{{ dept.name }}</span>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span
+                      v-if="isIiko"
+                      class="inline-flex items-center gap-1 text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                      :title="`Серверы активных заведений — Включено (online): ${dept.servers_online ?? 0} / Отключено (offline): ${dept.servers_offline ?? 0} • Не проверено: ${dept.servers_unchecked ?? 0}`"
+                    >
+                      <i class="pi pi-server text-[9px] text-slate-400"></i>
+                      <span class="font-bold text-emerald-600 dark:text-emerald-400">{{ dept.servers_online ?? 0 }}</span>
+                      <span class="text-slate-400">/</span>
+                      <span class="font-bold text-rose-600 dark:text-rose-400">{{ dept.servers_offline ?? 0 }}</span>
+                    </span>
+                    <span class="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                      {{ dept.total }}
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Stacked Progress Bar -->
+                <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden flex">
+                  <div
+                    class="h-full bg-emerald-500 transition-all duration-300"
+                    :style="{ width: deptBarWidth(dept.active) }"
+                    :title="`Активные: ${dept.active}`"
+                  ></div>
+                  <div
+                    class="h-full bg-rose-400/80 transition-all duration-300"
+                    :style="{ width: deptBarWidth(dept.inactive) }"
+                    :title="`Неактивные: ${dept.inactive}`"
+                  ></div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                  <div class="flex items-center gap-2.5">
+                    <span class="text-emerald-700 dark:text-emerald-400 font-semibold">
+                      Акт: {{ dept.active }}
+                    </span>
+                    <span class="text-rose-600 dark:text-rose-400">
+                      Неакт: {{ dept.inactive }}
+                    </span>
+                  </div>
+                  <div v-if="isIiko" class="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                    <span title="Активные RMS / Chain">RMS {{ dept.rms_active }} • Ch {{ dept.chain_active }}</span>
+                    <span v-if="dept.fronts_active > 0" class="text-indigo-600 dark:text-indigo-400 font-semibold" title="Фронты RMS (Front Fast Food)">
+                      • {{ dept.fronts_active }} фр.
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- By Licence Type (1/3) -->
+          <div class="lg:col-span-1 bg-white dark:bg-slate-900 rounded-xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <i class="pi pi-id-card text-violet-600 dark:text-violet-400 text-xs"></i>
+                <span>По типам лицензий</span>
+              </h3>
+              <Select
+                v-model="selectedLicenceDepartment"
+                :options="departmentOptions"
+                optionLabel="label"
+                optionValue="value"
+                size="small"
+                class="w-36 text-xs"
+              />
+            </div>
+
+            <div
+              v-if="filteredLicenceTypes.length > 0"
+              class="flex flex-col gap-2.5 max-h-[340px] overflow-y-auto pr-1"
+            >
+              <div
+                v-for="lt in filteredLicenceTypes"
+                :key="lt.name"
+                class="flex flex-col gap-1"
+              >
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span
+                    class="font-semibold truncate"
+                    :class="lt.name === 'Не указана' ? 'italic text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-200'"
+                    :title="lt.name"
+                  >
+                    {{ lt.name }}
+                  </span>
+                  <div class="flex items-center gap-1.5 font-mono text-[11px] shrink-0">
+                    <span class="text-emerald-600 dark:text-emerald-400 font-bold" title="Активные">{{ lt.active }}</span>
+                    <span v-if="lt.inactive > 0" class="text-slate-300 dark:text-slate-600">/</span>
+                    <span v-if="lt.inactive > 0" class="text-rose-500 dark:text-rose-400" title="Неактивные">{{ lt.inactive }}</span>
+                    <span class="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[10px]" title="Всего">
+                      {{ lt.total }}
+                    </span>
+                  </div>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+                  <div
+                    class="h-full bg-violet-500 dark:bg-violet-400 transition-all duration-300"
+                    :style="{ width: licenceBarWidth(lt.active) }"
+                    :title="`Активные: ${lt.active}`"
+                  ></div>
+                  <div
+                    class="h-full bg-rose-400/75 transition-all duration-300"
+                    :style="{ width: licenceBarWidth(lt.inactive) }"
+                    :title="`Неактивные: ${lt.inactive}`"
+                  ></div>
+                </div>
+              </div>
+            </div>
+            <div v-else class="text-xs text-slate-400 dark:text-slate-500 italic py-4 text-center">
+              Нет данных по типам лицензий
+            </div>
           </div>
         </section>
 
@@ -814,6 +881,7 @@ const data = ref(null)
 const softwareType = ref('IIKO')
 const period = ref('12m')
 const selectedDepartment = ref('all')
+const selectedLicenceDepartment = ref('Запад')
 const selectedNodeType = ref('ALL')
 const showMonthlyTable = ref(false)
 
@@ -837,6 +905,25 @@ const maxDepartmentTotal = computed(() => {
 const deptBarWidth = (count) => {
   if (!count) return '0%'
   return `${Math.max((count / maxDepartmentTotal.value) * 100, 2)}%`
+}
+
+const filteredLicenceTypes = computed(() => {
+  if (!data.value?.overview) return []
+  if (selectedLicenceDepartment.value === 'all') {
+    return data.value.overview.by_licence_type || []
+  }
+  const map = data.value.overview.by_licence_type_by_department || {}
+  return map[selectedLicenceDepartment.value] || []
+})
+
+const maxLicenceTotal = computed(() => {
+  const list = filteredLicenceTypes.value
+  return Math.max(...list.map((d) => d.total || 0), 1)
+})
+
+const licenceBarWidth = (count) => {
+  if (!count) return '0%'
+  return `${Math.max((count / maxLicenceTotal.value) * 100, 2)}%`
 }
 
 const departmentOptions = computed(() => {

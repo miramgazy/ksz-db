@@ -845,8 +845,8 @@ class CompanyViewSet(viewsets.ModelViewSet):
         all_companies = list(
             Company.objects.values(
                 'id', 'software_type', 'node_type', 'status',
-                'department', 'launch_date', 'deactivation_date', 'license_data',
-                'server_status', 'server_checked_at'
+                'department', 'licence_type', 'launch_date', 'deactivation_date',
+                'license_data', 'server_status', 'server_checked_at'
             )
         )
 
@@ -964,6 +964,42 @@ class CompanyViewSet(viewsets.ModelViewSet):
             [v for v in dept_map.values() if v['total'] > 0 or v['name'] != 'Без департамента'],
             key=lambda x: (-x['active'], -x['total'], x['name'])
         )
+
+        # Licence type breakdown (overall + per department for instant dropdown filtering)
+        licence_map = {}
+        licence_by_dept_raw = defaultdict(dict)
+        for c in scoped:
+            lt_name = (c.get('licence_type') or '').strip() or 'Не указана'
+            d_name = (c['department'] or '').strip() or 'Без департамента'
+
+            if lt_name not in licence_map:
+                licence_map[lt_name] = {'name': lt_name, 'total': 0, 'active': 0, 'inactive': 0}
+            licence_map[lt_name]['total'] += 1
+            if c['status']:
+                licence_map[lt_name]['active'] += 1
+            else:
+                licence_map[lt_name]['inactive'] += 1
+
+            dept_lt_map = licence_by_dept_raw[d_name]
+            if lt_name not in dept_lt_map:
+                dept_lt_map[lt_name] = {'name': lt_name, 'total': 0, 'active': 0, 'inactive': 0}
+            dept_lt_map[lt_name]['total'] += 1
+            if c['status']:
+                dept_lt_map[lt_name]['active'] += 1
+            else:
+                dept_lt_map[lt_name]['inactive'] += 1
+
+        def sort_licence_list(items):
+            return sorted(
+                items,
+                key=lambda x: (x['name'] == 'Не указана', -x['active'], -x['total'], x['name'])
+            )
+
+        by_licence_type = sort_licence_list(licence_map.values())
+        by_licence_type_by_department = {
+            d['name']: sort_licence_list(licence_by_dept_raw.get(d['name'], {}).values())
+            for d in by_department
+        }
 
         # Block 2: Monthly comparative analysis
         available_years_set = {today.year}
@@ -1185,6 +1221,8 @@ class CompanyViewSet(viewsets.ModelViewSet):
                 },
                 'without_launch_date': overview_without_launch,
                 'by_department': by_department,
+                'by_licence_type': by_licence_type,
+                'by_licence_type_by_department': by_licence_type_by_department,
             },
             'monthly_analysis': {
                 'period': period,
