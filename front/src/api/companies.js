@@ -58,4 +58,7 @@ export const companiesApi = {
   runServerCheckNow() {
     return client.post('/companies/server-check-config/run-now/')
   },
+  getDashboard(params = {}) {
+    return client.get('/companies/dashboard/', { params })
+  },
 }

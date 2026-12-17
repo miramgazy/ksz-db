@@ -194,7 +194,7 @@ class CompanyListSerializer(CompanyWebkassaMixin, serializers.ModelSerializer):
             'branches_count', 'place_name', 'company_name', 'bin', 'cabinet_name',
             'crm_id', 'uid', 'system_admin_name', 'system_admin_password',
             'business_type', 'licence_type', 'requires_tech_access', 'iiko_version',
-            'server_name', 'port_number', 'city', 'department', 'status', 'deactivation_date', 'deactivation_comment',
+            'server_name', 'port_number', 'city', 'department', 'status', 'launch_date', 'deactivation_date', 'deactivation_comment',
             'iiko_rosta', 'sort_number', 'no_ip', 'helpdesk_its', 'its_expires_at', 'its_days_remaining', 'its_cost', 'iiko_web_address',
             'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers',
             'license_data', 'license_updated_at', 'last_license_error',
@@ -269,6 +269,12 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
     def to_internal_value(self, data):
         data = data.copy() if hasattr(data, 'copy') else dict(data)
         data.pop('its_cost', None)
+        if 'launch_date' in data:
+            ld_val = data.get('launch_date')
+            if ld_val == '' or ld_val is None:
+                data['launch_date'] = None
+            elif isinstance(ld_val, str) and 'T' in ld_val:
+                data['launch_date'] = ld_val.split('T')[0]
         self.apply_deactivation_to_branches = data.pop('apply_deactivation_to_branches', False)
         self.apply_department_to_branches = data.pop('apply_department_to_branches', False)
         self.apply_admin_login_to_branches = data.pop('apply_admin_login_to_branches', False)
@@ -288,7 +294,7 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
             'server_name', 'port_number', 'image_link', 'no_ip',
             'iiko_rosta', 'sort_number', 'helpdesk_its', 'its_expires_at', 'its_days_remaining', 'its_cost', 'city', 'department',
             'webkassa_count', 'webkassa_days_remaining', 'webkassa_expires_at', 'webkassa_registers',
-            'status', 'deactivation_date', 'deactivation_comment', 'iiko_web_address', 'license_data', 'license_updated_at', 'last_license_error',
+            'status', 'launch_date', 'deactivation_date', 'deactivation_comment', 'iiko_web_address', 'license_data', 'license_updated_at', 'last_license_error',
             'server_status', 'server_status_reason', 'server_latency_ms', 'server_checked_at',
             'anydesk_stations', 'company_services',
             'distribution_link', 'created_at', 'updated_at', 'updated_by_name'

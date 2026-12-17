@@ -809,6 +809,394 @@ class CompanyViewSet(viewsets.ModelViewSet):
             )
         }, status=status.HTTP_200_OK)
 
+    @action(detail=False, methods=['get'], url_path='dashboard', permission_classes=[permissions.IsAuthenticated])
+    def dashboard(self, request):
+        """
+        Aggregated analytics for the Dashboard page:
+        - Block 1: Establishments overview (active/inactive, RMS/Chain, by department, fronts) with iiko/Rosta switch
+        - Block 2: Monthly comparative analysis (connections by launch_date, deactivations by deactivation_date, fronts)
+        - Block 3: ITS & additional services summary
+        - Block 4: WebKassa summary
+        """
+        from datetime import date, timedelta
+        from collections import defaultdict
+        from django.db.models import Sum, Q
+        from .license_parser import extract_front_count
+        from apps.webkassa.models import WebkassaCashRegister
+
+        today = date.today()
+        ru_month_short = ['', 'Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек']
+
+        software_type = (request.query_params.get('software_type') or 'IIKO').strip().upper()
+        if software_type not in (Company.SoftwareType.IIKO, Company.SoftwareType.ROSTA):
+            software_type = Company.SoftwareType.IIKO
+
+        period = (request.query_params.get('period') or '12m').strip().lower()
+        dept_filter = (request.query_params.get('department') or '').strip()
+        if dept_filter.lower() == 'all':
+            dept_filter = ''
+
+        node_filter = (request.query_params.get('node_type') or 'ALL').strip().upper()
+        if node_filter not in ('ALL', Company.NodeType.RMS, Company.NodeType.CHAIN):
+            node_filter = 'ALL'
+        if software_type == Company.SoftwareType.ROSTA:
+            node_filter = 'ALL'
+
+        all_companies = list(
+            Company.objects.values(
+                'id', 'software_type', 'node_type', 'status',
+                'department', 'launch_date', 'deactivation_date', 'license_data'
+            )
+        )
+
+        # Systems summary (always returned for both iiko and Rosta toggle badges)
+        sys_summary = {
+            'iiko': {'total': 0, 'active': 0, 'inactive': 0},
+            'rosta': {'total': 0, 'active': 0, 'inactive': 0},
+        }
+        for c in all_companies:
+            key = 'rosta' if c['software_type'] == Company.SoftwareType.ROSTA else 'iiko'
+            sys_summary[key]['total'] += 1
+            if c['status']:
+                sys_summary[key]['active'] += 1
+            else:
+                sys_summary[key]['inactive'] += 1
+
+        # Filter companies by selected software_type
+        scoped = [c for c in all_companies if c['software_type'] == software_type]
+
+        # Precompute front counts for scoped companies (relevant for iiko)
+        fronts_by_id = {}
+        if software_type == Company.SoftwareType.IIKO:
+            for c in scoped:
+                fronts_by_id[c['id']] = extract_front_count(c.get('license_data'))
+        else:
+            for c in scoped:
+                fronts_by_id[c['id']] = 0
+
+        # Block 1: Overview
+        total_cnt = len(scoped)
+        active_cnt = sum(1 for c in scoped if c['status'])
+        inactive_cnt = total_cnt - active_cnt
+        active_pct = round((active_cnt / total_cnt) * 100, 1) if total_cnt else 0.0
+
+        rms_total = sum(1 for c in scoped if c['node_type'] == Company.NodeType.RMS)
+        rms_active = sum(1 for c in scoped if c['node_type'] == Company.NodeType.RMS and c['status'])
+        chain_total = sum(1 for c in scoped if c['node_type'] == Company.NodeType.CHAIN)
+        chain_active = sum(1 for c in scoped if c['node_type'] == Company.NodeType.CHAIN and c['status'])
+
+        fronts_active = sum(fronts_by_id[c['id']] for c in scoped if c['status'])
+        fronts_all = sum(fronts_by_id[c['id']] for c in scoped)
+        companies_with_fronts = sum(1 for c in scoped if c['status'] and fronts_by_id[c['id']] > 0)
+        overview_without_launch = sum(1 for c in scoped if not c['launch_date'])
+
+        # Department breakdown
+        dept_map = {}
+        for d_name in Department.objects.values_list('name', flat=True):
+            if d_name:
+                dept_map[d_name] = {
+                    'name': d_name,
+                    'total': 0,
+                    'active': 0,
+                    'inactive': 0,
+                    'rms_total': 0,
+                    'rms_active': 0,
+                    'chain_total': 0,
+                    'chain_active': 0,
+                    'fronts_active': 0,
+                }
+
+        for c in scoped:
+            d_name = (c['department'] or '').strip() or 'Без департамента'
+            if d_name not in dept_map:
+                dept_map[d_name] = {
+                    'name': d_name,
+                    'total': 0,
+                    'active': 0,
+                    'inactive': 0,
+                    'rms_total': 0,
+                    'rms_active': 0,
+                    'chain_total': 0,
+                    'chain_active': 0,
+                    'fronts_active': 0,
+                }
+            entry = dept_map[d_name]
+            entry['total'] += 1
+            if c['status']:
+                entry['active'] += 1
+                entry['fronts_active'] += fronts_by_id[c['id']]
+            else:
+                entry['inactive'] += 1
+            if c['node_type'] == Company.NodeType.CHAIN:
+                entry['chain_total'] += 1
+                if c['status']:
+                    entry['chain_active'] += 1
+            else:
+                entry['rms_total'] += 1
+                if c['status']:
+                    entry['rms_active'] += 1
+
+        by_department = sorted(
+            [v for v in dept_map.values() if v['total'] > 0 or v['name'] != 'Без департамента'],
+            key=lambda x: (-x['active'], -x['total'], x['name'])
+        )
+
+        # Block 2: Monthly comparative analysis
+        available_years_set = {today.year}
+        for c in scoped:
+            if c['launch_date']:
+                available_years_set.add(c['launch_date'].year)
+            if not c['status'] and c['deactivation_date']:
+                available_years_set.add(c['deactivation_date'].year)
+        available_years = sorted(available_years_set, reverse=True)
+
+        # Build list of (year, month) buckets for the selected period
+        month_keys = []
+        if period.isdigit() and len(period) == 4:
+            yr = int(period)
+            for m in range(1, 13):
+                month_keys.append((yr, m))
+        else:
+            count_months = 6 if period == '6m' else 12
+            period = '6m' if count_months == 6 else '12m'
+            y, m = today.year, today.month
+            for _ in range(count_months):
+                month_keys.append((y, m))
+                m -= 1
+                if m == 0:
+                    m = 12
+                    y -= 1
+            month_keys.reverse()
+
+        month_buckets = {}
+        ordered_months = []
+        for y, m in month_keys:
+            key = f"{y:04d}-{m:02d}"
+            label = f"{ru_month_short[m]} {str(y)[2:]}"
+            bucket = {
+                'key': key,
+                'label': label,
+                'year': y,
+                'month': m,
+                'connected_total': 0,
+                'connected_rms': 0,
+                'connected_chain': 0,
+                'deactivated_total': 0,
+                'deactivated_rms': 0,
+                'deactivated_chain': 0,
+                'net_change': 0,
+                'fronts_count': 0,
+            }
+            month_buckets[key] = bucket
+            ordered_months.append(bucket)
+
+        monthly_scoped = scoped
+        if dept_filter:
+            monthly_scoped = [
+                c for c in monthly_scoped
+                if ((c['department'] or '').strip() or 'Без департамента') == dept_filter
+            ]
+        if node_filter in (Company.NodeType.RMS, Company.NodeType.CHAIN):
+            monthly_scoped = [c for c in monthly_scoped if c['node_type'] == node_filter]
+
+        monthly_without_launch = sum(1 for c in monthly_scoped if not c['launch_date'])
+
+        for c in monthly_scoped:
+            is_chain_node = c['node_type'] == Company.NodeType.CHAIN
+            if c['launch_date']:
+                lkey = f"{c['launch_date'].year:04d}-{c['launch_date'].month:02d}"
+                if lkey in month_buckets:
+                    b = month_buckets[lkey]
+                    b['connected_total'] += 1
+                    if is_chain_node:
+                        b['connected_chain'] += 1
+                    else:
+                        b['connected_rms'] += 1
+                    b['fronts_count'] += fronts_by_id[c['id']]
+
+            if not c['status'] and c['deactivation_date']:
+                dkey = f"{c['deactivation_date'].year:04d}-{c['deactivation_date'].month:02d}"
+                if dkey in month_buckets:
+                    b = month_buckets[dkey]
+                    b['deactivated_total'] += 1
+                    if is_chain_node:
+                        b['deactivated_chain'] += 1
+                    else:
+                        b['deactivated_rms'] += 1
+
+        totals = {
+            'connected_total': 0,
+            'connected_rms': 0,
+            'connected_chain': 0,
+            'deactivated_total': 0,
+            'deactivated_rms': 0,
+            'deactivated_chain': 0,
+            'net_change': 0,
+            'fronts_count': 0,
+        }
+        for b in ordered_months:
+            b['net_change'] = b['connected_total'] - b['deactivated_total']
+            totals['connected_total'] += b['connected_total']
+            totals['connected_rms'] += b['connected_rms']
+            totals['connected_chain'] += b['connected_chain']
+            totals['deactivated_total'] += b['deactivated_total']
+            totals['deactivated_rms'] += b['deactivated_rms']
+            totals['deactivated_chain'] += b['deactivated_chain']
+            totals['net_change'] += b['net_change']
+            totals['fronts_count'] += b['fronts_count']
+
+        # Block 3: ITS & Additional Services
+        can_see_money = bool(
+            request.user
+            and request.user.is_authenticated
+            and getattr(request.user, 'role', '') in ('SUPERADMIN', 'MANAGER')
+        )
+
+        all_active_subs = CompanyService.objects.filter(status=True, company__status=True).select_related('company', 'service')
+        its_subs = all_active_subs.filter(service__is_its=True)
+        extra_subs = all_active_subs.filter(service__is_its=False)
+
+        its_over_month = its_subs.filter(expires_at__gt=today + timedelta(days=30)).count()
+        its_week_month = its_subs.filter(expires_at__gte=today + timedelta(days=8), expires_at__lte=today + timedelta(days=30)).count()
+        its_week = its_subs.filter(expires_at__gte=today + timedelta(days=1), expires_at__lte=today + timedelta(days=7)).count()
+        its_day = its_subs.filter(expires_at=today).count()
+        its_expired = CompanyService.objects.filter(service__is_its=True, company__status=True, expires_at__lt=today).count()
+
+        its_total_points = 0
+        its_companies_count = its_subs.values('company_id').distinct().count()
+        for s in its_subs:
+            if s.pricing_type in (CompanyService.PricingType.PER_RMS, CompanyService.PricingType.PER_FRONT):
+                its_total_points += s.quantity if (s.quantity and s.quantity > 0) else 1
+            elif s.company.node_type == Company.NodeType.CHAIN:
+                its_total_points += max(s.company.branches.filter(status=True).count(), 1)
+            else:
+                its_total_points += 1
+
+        extra_by_service_map = defaultdict(lambda: {'count': 0, 'total_cost': 0.0})
+        extra_company_ids = set()
+        for s in extra_subs:
+            s_name = (s.service_name or (s.service.name if s.service else '') or 'Услуга').strip()
+            extra_by_service_map[s_name]['count'] += 1
+            extra_by_service_map[s_name]['total_cost'] += float(s.total_cost or 0)
+            extra_company_ids.add(s.company_id)
+
+        extra_by_service = sorted(
+            [
+                {
+                    'name': name,
+                    'count': info['count'],
+                    'total_cost': round(info['total_cost'], 2) if can_see_money else None,
+                }
+                for name, info in extra_by_service_map.items()
+            ],
+            key=lambda x: (-x['count'], x['name'])
+        )
+
+        total_monthly_sum = float(all_active_subs.aggregate(s=Sum('total_cost'))['s'] or 0) if can_see_money else None
+        its_monthly_sum = float(its_subs.aggregate(s=Sum('total_cost'))['s'] or 0) if can_see_money else None
+        extra_monthly_sum = float(extra_subs.aggregate(s=Sum('total_cost'))['s'] or 0) if can_see_money else None
+
+        # Block 4: WebKassa
+        wk_qs = WebkassaCashRegister.objects.all()
+        wk_total = wk_qs.count()
+        wk_active = wk_qs.filter(is_active=True).count()
+        wk_inactive = wk_total - wk_active
+        wk_unmatched = wk_qs.filter(company__isnull=True).count()
+        wk_matched = wk_total - wk_unmatched
+
+        def wk_bucket(q_filter):
+            sub = wk_qs.filter(q_filter)
+            return {
+                'count': sub.count(),
+                'companies_count': sub.exclude(company__isnull=True).values('company_id').distinct().count(),
+            }
+
+        wk_expired = wk_bucket(Q(expires_at__lt=today))
+        wk_days_1_7 = wk_bucket(Q(expires_at__gte=today, expires_at__lte=today + timedelta(days=7)))
+        wk_days_8_30 = wk_bucket(Q(expires_at__gte=today + timedelta(days=8), expires_at__lte=today + timedelta(days=30)))
+        wk_over_30 = wk_bucket(Q(expires_at__gt=today + timedelta(days=30)))
+        wk_no_date = wk_qs.filter(expires_at__isnull=True).count()
+
+        cto_map = defaultdict(lambda: {'total': 0, 'active': 0, 'expired': 0})
+        for cto_name, is_act, exp in wk_qs.values_list('cto', 'is_active', 'expires_at'):
+            label = (cto_name or '').strip() or 'Без ЦТО'
+            cto_map[label]['total'] += 1
+            if is_act:
+                cto_map[label]['active'] += 1
+            if exp and exp < today:
+                cto_map[label]['expired'] += 1
+
+        wk_by_cto = sorted(
+            [{'name': k, **v} for k, v in cto_map.items()],
+            key=lambda x: (-x['total'], x['name'])
+        )
+
+        return Response({
+            'systems_summary': sys_summary,
+            'overview': {
+                'software_type': software_type,
+                'total': total_cnt,
+                'active': active_cnt,
+                'inactive': inactive_cnt,
+                'active_percent': active_pct,
+                'rms': {
+                    'total': rms_total,
+                    'active': rms_active,
+                    'inactive': rms_total - rms_active,
+                },
+                'chain': {
+                    'total': chain_total,
+                    'active': chain_active,
+                    'inactive': chain_total - chain_active,
+                },
+                'fronts': {
+                    'total_active': fronts_active,
+                    'total_all': fronts_all,
+                    'companies_with_fronts': companies_with_fronts,
+                },
+                'without_launch_date': overview_without_launch,
+                'by_department': by_department,
+            },
+            'monthly_analysis': {
+                'period': period,
+                'department': dept_filter or 'all',
+                'node_type': node_filter,
+                'available_years': available_years,
+                'departments_list': [d['name'] for d in by_department],
+                'without_launch_date': monthly_without_launch,
+                'months': ordered_months,
+                'totals': totals,
+            },
+            'its_services': {
+                'total_its_companies': its_companies_count,
+                'total_its_points': its_total_points,
+                'over_month': its_over_month,
+                'week_month': its_week_month,
+                'week': its_week,
+                'day': its_day,
+                'expired': its_expired,
+                'total_monthly_sum': total_monthly_sum,
+                'its_monthly_sum': its_monthly_sum,
+                'extra_subscriptions_count': extra_subs.count(),
+                'extra_companies_count': len(extra_company_ids),
+                'extra_monthly_sum': extra_monthly_sum,
+                'extra_by_service': extra_by_service,
+            },
+            'webkassa': {
+                'total': wk_total,
+                'active': wk_active,
+                'inactive': wk_inactive,
+                'matched': wk_matched,
+                'unmatched': wk_unmatched,
+                'expired': wk_expired,
+                'days_1_7': wk_days_1_7,
+                'days_8_30': wk_days_8_30,
+                'over_30': wk_over_30,
+                'no_date': wk_no_date,
+                'by_cto': wk_by_cto,
+            },
+        })
+
 
 class AnydeskStationViewSet(viewsets.ModelViewSet):
     """

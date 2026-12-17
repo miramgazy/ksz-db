@@ -78,11 +78,16 @@
               <span class="font-medium text-slate-700 dark:text-slate-300">{{ company?.city || 'Город не указан' }}</span>
               <span>•</span>
               <span class="font-medium text-indigo-700 dark:text-indigo-400">Департамент: {{ company?.department || 'Запад' }}</span>
-              <template v-if="company?.created_at">
+              <template v-if="company?.id">
                 <span class="text-slate-400">•</span>
-                <span class="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-medium" title="Дата запуска (создания записи в базе)">
+                <span
+                  class="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-medium"
+                  :title="company?.launch_date ? 'Дата запуска заведения (используется в аналитике дашборда)' : 'Дата запуска не указана (можно задать в редактировании)'"
+                >
                   <i class="pi pi-calendar text-[11px] text-blue-600 dark:text-blue-400"></i>
-                  Запуск: <span class="font-bold text-slate-800 dark:text-slate-200">{{ formatDate(company.created_at) }}</span>
+                  Запуск:
+                  <span v-if="company?.launch_date" class="font-bold text-slate-800 dark:text-slate-200">{{ formatDate(company.launch_date) }}</span>
+                  <span v-else class="italic text-slate-400 dark:text-slate-500">не указана</span>
                 </span>
               </template>
             </p>
@@ -834,12 +839,26 @@
           <InputText v-model="editForm.iiko_web_address" placeholder="https://..." class="w-full text-sm" />
         </div>
 
-        <!-- Status Checkbox: Активный / Неактивный -->
-        <div class="col-span-1 md:col-span-2 flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <Checkbox v-model="editForm.status" :binary="true" inputId="status_cb" @change="onStatusChange" />
-          <label for="status_cb" class="text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
-            Активное заведение (статус: <span :class="editForm.status ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-rose-600 dark:text-rose-400 font-bold'">{{ editForm.status ? 'Активный' : 'Неактивный' }}</span>)
-          </label>
+        <!-- Status Checkbox & Launch Date -->
+        <div class="col-span-1 md:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div class="flex items-center gap-2">
+            <Checkbox v-model="editForm.status" :binary="true" inputId="status_cb" @change="onStatusChange" />
+            <label for="status_cb" class="text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+              Активное заведение (статус: <span :class="editForm.status ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-rose-600 dark:text-rose-400 font-bold'">{{ editForm.status ? 'Активный' : 'Неактивный' }}</span>)
+            </label>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="launch_date_input" class="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1 whitespace-nowrap">
+              <i class="pi pi-calendar text-blue-600 dark:text-blue-400 text-[11px]"></i>
+              Дата запуска:
+            </label>
+            <input
+              id="launch_date_input"
+              type="date"
+              v-model="editForm.launch_date"
+              class="px-2 py-1 text-xs border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
         </div>
 
         <!-- Deactivation Details (appears when status is unchecked/inactive) -->
@@ -1488,6 +1507,7 @@ watch(() => props.modelValue, async (val) => {
         iiko_version: '',
         iiko_web_address: '',
         status: true,
+        launch_date: new Date().toISOString().slice(0, 10),
         deactivation_comment: '',
         deactivation_date: null,
         is_its: false,
@@ -2093,6 +2113,7 @@ const startCopy = async () => {
     iiko_version: orig.iiko_version || '',
     sort_number: orig.sort_number || 0,
     status: orig.status !== undefined ? orig.status : true,
+    launch_date: new Date().toISOString().slice(0, 10),
     deactivation_comment: '',
     deactivation_date: null,
 
@@ -2122,6 +2143,7 @@ const startEdit = async () => {
   adminCredsPromptAnswered.value = false
   editForm.value = {
     ...company.value,
+    launch_date: company.value.launch_date || '',
     deactivation_comment: company.value.deactivation_comment || '',
     deactivation_date: company.value.deactivation_date || (company.value.status ? null : new Date().toISOString().slice(0, 10)),
     department: company.value.department || 'Запад',
@@ -2197,6 +2219,7 @@ const saveEdit = async () => {
       cabinet_name: editForm.value.cabinet_name || '',
       helpdesk_its: editForm.value.is_its ? 'Да' : 'Нет',
       its_expires_at: editForm.value.is_its ? (editForm.value.its_expires_at || '2026-12-31') : null,
+      launch_date: editForm.value.launch_date || null,
       deactivation_comment: !editForm.value.status ? (editForm.value.deactivation_comment || '') : '',
       deactivation_date: !editForm.value.status ? (editForm.value.deactivation_date || new Date().toISOString().slice(0, 10)) : null,
       apply_deactivation_to_branches: isChain.value && !editForm.value.status ? applyDeactivationToBranches.value : false,

@@ -112,6 +112,7 @@ class Company(models.Model):
     city = models.CharField(max_length=100, blank=True, db_index=True, verbose_name='Город')
     department = models.CharField(max_length=100, default='Запад', blank=True, db_index=True, verbose_name='Департамент')
     status = models.BooleanField(default=True, db_index=True, verbose_name='Активен')
+    launch_date = models.DateField(null=True, blank=True, db_index=True, verbose_name='Дата запуска заведения')
     deactivation_date = models.DateField(null=True, blank=True, db_index=True, verbose_name='Дата деактивации')
     deactivation_comment = models.TextField(blank=True, default='', verbose_name='Причина/комментарий деактивации')
     iiko_web_address = models.TextField(blank=True, verbose_name='Адрес iikoWeb')
@@ -149,6 +150,10 @@ class Company(models.Model):
         return decrypt_password(self.system_admin_password_enc)
 
     def save(self, *args, **kwargs):
+        if not self.pk and not self.launch_date:
+            from django.utils import timezone
+            self.launch_date = timezone.now().date()
+
         if not self.status:
             self.helpdesk_its = 'Нет'
             self.its_expires_at = None

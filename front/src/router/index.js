@@ -21,6 +21,12 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/dashboard',
+    name: 'Dashboard',
+    component: () => import('../views/DashboardView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/anydesk',
     name: 'AnyDesk',
     component: () => import('../views/AnydeskListView.vue'),

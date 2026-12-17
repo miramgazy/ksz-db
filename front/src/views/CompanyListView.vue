@@ -1,35 +1,18 @@
 <template>
-  <div class="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 transition-colors">
+  <div class="min-h-screen md:h-screen md:overflow-hidden flex flex-col bg-slate-50 dark:bg-slate-950 transition-colors">
     <Navbar />
 
-    <main class="flex-1 w-full px-4 sm:px-6 lg:px-8 2xl:px-10 py-6 flex flex-col gap-5">
-      <!-- Top Action & Filter Bar -->
-      <div class="bg-white dark:bg-slate-900 rounded-xl shadow-xs border border-slate-200 dark:border-slate-800 p-4 flex flex-col gap-4">
-        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-          <div>
-            <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex flex-wrap items-center gap-2">
-              <span>Клиентская база заведений</span>
-              <span
-                class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-mono border border-slate-200 dark:border-slate-700"
-                title="Всего заведений в выбранной системе"
-              >
-                <i class="pi pi-building text-[10px] text-slate-500 dark:text-slate-400"></i>
-                Всего: {{ currentTotalCount }}
-              </span>
-              <span
-                class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-mono"
-                title="Количество активных заведений"
-              >
-                <i class="pi pi-check-circle text-[10px] text-emerald-600 dark:text-emerald-400"></i>
-                Активных: {{ activeCount }}
-              </span>
-              <span
-                class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 font-mono shadow-2xs"
-                title="ИТС: всего заведений (точек) и количество уникальных компаний/сетей"
-              >
-                <i class="pi pi-shield text-[10px] text-emerald-700 dark:text-emerald-400"></i>
-                <span>На ИТС: {{ itsCount }} всего ({{ itsCompaniesCount }} комп.)</span>
-              </span>
+    <main class="flex-1 min-h-0 w-full px-10 sm:px-12 py-4 flex flex-col gap-3 md:overflow-hidden">
+      <!-- Top Action & Filter Bar (Fixed while scrolling table) -->
+      <div class="shrink-0 relative z-20 bg-white dark:bg-slate-900 rounded-xl shadow-xs border border-slate-200 dark:border-slate-800 p-3.5 flex flex-col gap-3">
+        <!-- Single Compact Top Row: Current Page Title + iiko/Rosta Toggle + Action Buttons -->
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <h1 class="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+              <div class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                <i class="pi pi-building text-sm"></i>
+              </div>
+              <span>Заведения</span>
               <span
                 v-if="isFiltered"
                 class="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-mono"
@@ -39,10 +22,59 @@
                 Найдено: {{ totalCount }}
               </span>
             </h1>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Управление параметрами подключения, серверами и учетными записями</p>
+
+            <!-- Software System Toggle (iiko vs Rosta) -->
+            <div class="inline-flex p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                class="px-3 py-1 text-xs font-bold rounded-md transition-all flex items-center gap-1.5 cursor-pointer"
+                :class="selectedSoftwareType === 'IIKO' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
+                @click="setSoftwareType('IIKO')"
+              >
+                <i class="pi pi-server text-[11px]"></i>
+                <span>iiko</span>
+                <span
+                  class="px-1.5 py-0.2 rounded-full text-[10px] font-mono"
+                  :class="selectedSoftwareType === 'IIKO' ? 'bg-blue-700 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'"
+                >
+                  {{ filterOptions.iiko_count ?? '—' }}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="px-3 py-1 text-xs font-bold rounded-md transition-all flex items-center gap-1.5 cursor-pointer"
+                :class="selectedSoftwareType === 'ROSTA' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
+                @click="setSoftwareType('ROSTA')"
+              >
+                <i class="pi pi-tags text-[11px]"></i>
+                <span>Rosta</span>
+                <span
+                  class="px-1.5 py-0.2 rounded-full text-[10px] font-mono"
+                  :class="selectedSoftwareType === 'ROSTA' ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'"
+                >
+                  {{ filterOptions.rosta_count ?? '—' }}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="px-2.5 py-1 text-xs font-medium rounded-md transition-all flex items-center gap-1.5 cursor-pointer"
+                :class="selectedSoftwareType === '' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs border border-slate-200 dark:border-slate-700' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
+                @click="setSoftwareType('')"
+              >
+                <span>Все</span>
+                <span
+                  class="px-1.5 py-0.2 rounded-full text-[10px] font-mono"
+                  :class="selectedSoftwareType === '' ? 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400'"
+                >
+                  {{ filterOptions.total_count ?? '—' }}
+                </span>
+              </button>
+            </div>
           </div>
 
-          <div class="flex items-center gap-2 w-full sm:w-auto">
+          <div class="flex items-center gap-2 flex-wrap">
             <Button
               v-if="authStore.canEdit"
               label="Добавить заведение"
@@ -50,17 +82,6 @@
               severity="primary"
               size="small"
               @click="openCreateCompany"
-            />
-            <Button
-              label="Все AnyDesk"
-              icon="pi pi-desktop"
-              severity="secondary"
-              outlined
-              size="small"
-              title="Открыть реестр подключений AnyDesk"
-              class="transition-colors cursor-pointer"
-              :class="themeStore.isDark ? '!text-slate-200 !border-slate-700 hover:!bg-slate-800' : '!text-slate-700 !border-slate-300 hover:!bg-slate-100'"
-              @click="showAnydeskRegistryModal = true"
             />
             <Button
               label="Excel"
@@ -85,203 +106,6 @@
               @click="handleRefresh"
             />
           </div>
-        </div>
-
-        <!-- Software System Toggle (iiko vs Rosta) & Node Type Quick Filter -->
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div class="inline-flex p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg border border-slate-200 dark:border-slate-700">
-            <!-- iiko button -->
-            <button
-              type="button"
-              class="px-3.5 py-1.5 text-xs font-bold rounded-md transition-all flex items-center gap-2 cursor-pointer"
-              :class="selectedSoftwareType === 'IIKO' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
-              @click="setSoftwareType('IIKO')"
-            >
-              <i class="pi pi-server"></i>
-              <span>iiko</span>
-              <span
-                class="px-1.5 py-0.2 rounded-full text-[10px]"
-                :class="selectedSoftwareType === 'IIKO' ? 'bg-blue-700 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'"
-              >
-                {{ filterOptions.iiko_count || 907 }}
-              </span>
-            </button>
-
-            <!-- Rosta button -->
-            <button
-              type="button"
-              class="px-3.5 py-1.5 text-xs font-bold rounded-md transition-all flex items-center gap-2 cursor-pointer"
-              :class="selectedSoftwareType === 'ROSTA' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
-              @click="setSoftwareType('ROSTA')"
-            >
-              <i class="pi pi-tags"></i>
-              <span>Rosta</span>
-              <span
-                class="px-1.5 py-0.2 rounded-full text-[10px]"
-                :class="selectedSoftwareType === 'ROSTA' ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'"
-              >
-                {{ filterOptions.rosta_count || 79 }}
-              </span>
-            </button>
-
-            <!-- All systems button -->
-            <button
-              type="button"
-              class="px-3 py-1.5 text-xs font-medium rounded-md transition-all flex items-center gap-1.5 cursor-pointer"
-              :class="selectedSoftwareType === '' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs border border-slate-200 dark:border-slate-700' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
-              @click="setSoftwareType('')"
-            >
-              <span>Все системы</span>
-              <span
-                class="px-1.5 py-0.2 rounded-full text-[10px]"
-                :class="selectedSoftwareType === '' ? 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400'"
-              >
-                {{ filterOptions.total_count || 985 }}
-              </span>
-            </button>
-          </div>
-
-          <!-- Quick AnyDesk Launch -->
-          <div class="flex items-center gap-1.5">
-            <span class="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">Быстрый AnyDesk:</span>
-              <div class="flex items-center gap-1">
-                <div ref="quickAnydeskContainerRef" class="relative flex items-center">
-                  <IconField iconPosition="right">
-                    <InputText
-                      ref="quickAnydeskInputRef"
-                      v-model="quickAnydeskId"
-                      placeholder="AnyDesk ID"
-                      class="w-38 text-xs font-mono !pr-6"
-                      autocomplete="off"
-                      @focus="onQuickAnydeskFocus"
-                      @input="onQuickAnydeskInput"
-                      @keydown.down.stop.prevent="navigateHistory(1)"
-                      @keydown.up.stop.prevent="navigateHistory(-1)"
-                      @keydown.esc.stop.prevent="closeHistoryDropdown"
-                      @keydown.tab="onQuickAnydeskTab"
-                      @keydown.enter.stop.prevent="onQuickAnydeskEnter"
-                    />
-                    <InputIcon
-                      v-if="!quickAnydeskId"
-                      class="pi pi-arrow-down-left text-slate-400 dark:text-slate-500 text-[10px]"
-                      title="Нажмите Enter для запуска"
-                    />
-                  </IconField>
-                  <button
-                    v-if="quickAnydeskId"
-                    type="button"
-                    class="absolute right-2 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition cursor-pointer"
-                    title="Очистить"
-                    @click="clearQuickAnydesk"
-                  >
-                    <i class="pi pi-times text-[10px]"></i>
-                  </button>
-
-                  <!-- Autocomplete / History Suggestions Dropdown -->
-                  <div
-                    v-if="showHistoryDropdown && (filteredHistory.length > 0 || dbStationSuggestions.length > 0)"
-                    class="absolute top-full left-0 mt-1 z-50 w-80 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 py-1 overflow-hidden"
-                  >
-                    <!-- Matched Workstations from Company Database -->
-                    <div v-if="dbStationSuggestions.length > 0">
-                      <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-100 dark:border-emerald-800/60 flex items-center justify-between">
-                        <span class="flex items-center gap-1">
-                          <i class="pi pi-building text-[10px]"></i>
-                          Рабочие места из базы
-                        </span>
-                        <span class="text-[9px] font-mono text-emerald-600 dark:text-emerald-400">
-                          {{ dbStationSuggestions.length }} шт.
-                        </span>
-                      </div>
-                      <div class="divide-y divide-emerald-50 dark:divide-emerald-950/30">
-                        <div
-                          v-for="st in dbStationSuggestions"
-                          :key="`st_${st.id}`"
-                          class="px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer transition select-none hover:bg-emerald-50/70 dark:hover:bg-emerald-950/50 text-slate-800 dark:text-slate-200"
-                          @mousedown.prevent="selectDbStation(st)"
-                        >
-                          <div class="flex flex-col min-w-0">
-                            <div class="flex items-center gap-1.5 font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
-                              <i class="pi pi-desktop text-[11px] text-emerald-600 dark:text-emerald-400"></i>
-                              <span>{{ st.anydesk_id }}</span>
-                              <span v-if="st.any_pass" class="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5" title="Пароль задан">
-                                <i class="pi pi-key text-[9px]"></i>
-                              </span>
-                            </div>
-                            <div class="text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-[210px]">
-                              <span class="font-semibold">{{ st.company_place_name || st.company_name }}</span>
-                              <span v-if="st.description" class="text-slate-400 dark:text-slate-500"> — {{ st.description }}</span>
-                            </div>
-                          </div>
-                          <Tag value="В базе" severity="success" class="!text-[9px] !px-1.5 !py-0 shrink-0" />
-                        </div>
-                      </div>
-                    </div>
-
-                    <!-- Recent Buffer Section -->
-                    <div v-if="filteredHistory.length > 0">
-                      <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between" :class="{'border-t mt-1': dbStationSuggestions.length > 0}">
-                        <span class="flex items-center gap-1">
-                          <i class="pi pi-history text-[10px]"></i>
-                          Недавние подключения (буфер)
-                        </span>
-                        <span class="text-[9px] font-mono text-slate-400">
-                          {{ filteredHistory.length }} / {{ quickHistoryList.length }}
-                        </span>
-                      </div>
-                      <div class="max-h-56 overflow-y-auto divide-y divide-slate-100/60 dark:divide-slate-700/40">
-                        <div
-                          v-for="(item, idx) in filteredHistory"
-                          :key="item.id || item.anydesk_id"
-                          :class="[
-                            'px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer transition select-none',
-                            highlightedHistoryIndex === idx
-                              ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-blue-200'
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-700/50 text-slate-800 dark:text-slate-200'
-                          ]"
-                          @mousedown.prevent="selectHistoryItem(item)"
-                        >
-                          <div class="flex flex-col min-w-0">
-                            <div class="flex items-center gap-1.5 font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
-                              <i class="pi pi-desktop text-[11px] text-rose-500"></i>
-                              <span>{{ item.anydesk_id }}</span>
-                            </div>
-                            <div v-if="item.company_name" class="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[200px]">
-                              {{ item.company_name }}
-                            </div>
-                          </div>
-                          <div class="flex items-center gap-1 shrink-0">
-                            <span class="text-[9px] text-slate-400 dark:text-slate-500 font-mono">
-                              {{ formatHistoryTime(item.updated_at) }}
-                            </span>
-                            <button
-                              type="button"
-                              class="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
-                              title="Удалить из буфера"
-                              @mousedown.stop.prevent="deleteHistoryItem(item)"
-                              @click.stop.prevent="deleteHistoryItem(item)"
-                            >
-                              <i class="pi pi-times text-[10px]"></i>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <Button
-                  icon="pi pi-arrow-right"
-                  severity="danger"
-                  size="small"
-                  outlined
-                  class="!p-1.5 !w-7 !h-7"
-                  title="Выбрать профиль и подключиться (Enter)"
-                  :disabled="!quickAnydeskId.trim()"
-                  @click="onQuickAnydeskButtonClick"
-                />
-              </div>
-            </div>
         </div>
 
         <!-- Filter Controls Row (5 Columns on desktop) -->
@@ -497,17 +321,18 @@
         </div>
       </div>
 
-      <!-- Main Data Table -->
-      <div class="bg-white dark:bg-slate-900 rounded-xl shadow-xs border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <!-- Main Data Table (Scrolls internally; headers & pagination remain fixed) -->
+      <div class="flex-1 min-h-0 flex flex-col bg-white dark:bg-slate-900 rounded-xl shadow-xs border border-slate-200 dark:border-slate-800 overflow-hidden">
         <DataTable
           :value="companies"
           :loading="loading"
           :rowClass="rowClass"
           dataKey="id"
-          class="p-datatable-sm"
+          class="p-datatable-sm company-sticky-table flex-1 min-h-0"
           stripedRows
           hoverableRows
-          responsiveLayout="scroll"
+          scrollable
+          scrollHeight="flex"
           @row-click="onRowClick"
           @sort="onSort"
           :sortField="currentSortField"
@@ -923,7 +748,7 @@
         </DataTable>
 
         <!-- Pagination -->
-        <div class="p-3 border-t border-slate-200 dark:border-slate-800 flex flex-col md:flex-row justify-between items-center gap-3 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900">
+        <div class="shrink-0 p-3 border-t border-slate-200 dark:border-slate-800 flex flex-col md:flex-row justify-between items-center gap-3 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900">
           <div class="flex items-center gap-3 flex-wrap">
             <span class="whitespace-nowrap font-medium">Показано {{ companies.length }} из {{ totalCount }} заведений</span>
             <div class="flex items-center gap-1.5 border-l border-slate-200 dark:border-slate-700 pl-3">
@@ -1047,12 +872,6 @@
       @running-change="serverCheckRunning = $event"
     />
 
-    <!-- Quick Anydesk Launch Modal -->
-    <AnydeskVersionSelectModal
-      v-model="showQuickAnydeskModal"
-      :station="quickAnydeskStation"
-    />
-
     <!-- Company AnyDesk Stations Selection Modal (from table desktop icon) -->
     <Dialog
       v-model:visible="showCompanyAnydeskModal"
@@ -1143,12 +962,6 @@
     <AnydeskVersionSelectModal
       v-model="showVersionSelectModal"
       :station="selectedStationForLaunch"
-    />
-
-    <!-- Global AnyDesk Registry Modal -->
-    <AnydeskRegistryModal
-      v-model:visible="showAnydeskRegistryModal"
-      @open-company="handleOpenCompanyFromAnydesk"
     />
 
     <!-- Column Header Filter: iiko Version Popover -->
@@ -1604,13 +1417,12 @@ import Navbar from '../components/Navbar.vue'
 import QuickCopyBtn from '../components/QuickCopyBtn.vue'
 import CompanyDetailDrawer from '../components/CompanyDetailDrawer.vue'
 import AnydeskVersionSelectModal from '../components/AnydeskVersionSelectModal.vue'
-import AnydeskRegistryModal from '../components/AnydeskRegistryModal.vue'
 import CompanyLicenseDialog from '../components/CompanyLicenseDialog.vue'
 import TechAccessModal from '../components/TechAccessModal.vue'
 import ServerCheckSettingsModal from '../components/ServerCheckSettingsModal.vue'
 import { buildClearbatUrl, buildLicenseUrl } from '../utils/techAccess'
 import { anydeskApi } from '../api/anydesk'
-import { matchesSmartSearch, convertKazakhToDigits } from '../utils/keyboard'
+import { matchesSmartSearch } from '../utils/keyboard'
 import {
   getDaysRemaining,
   getExpirationBadgeClass,
@@ -1806,15 +1618,6 @@ const itsFilterOptions = [
 
 const showDrawer = ref(false)
 const selectedCompanyId = ref(null)
-const showAnydeskRegistryModal = ref(false)
-
-const handleOpenCompanyFromAnydesk = (companyId) => {
-  showAnydeskRegistryModal.value = false
-  if (companyId) {
-    selectedCompanyId.value = companyId
-    showDrawer.value = true
-  }
-}
 
 // Column header filters: city
 const cityPopover = ref(null)
@@ -2368,311 +2171,6 @@ const launchStationFromModal = (st) => {
   showVersionSelectModal.value = true
 }
 
-const quickAnydeskId = ref('')
-const showQuickAnydeskModal = ref(false)
-const quickAnydeskStation = ref(null)
-
-const quickAnydeskContainerRef = ref(null)
-const quickAnydeskInputRef = ref(null)
-const quickHistoryList = ref([])
-const dbStationSuggestions = ref([])
-const showHistoryDropdown = ref(false)
-const highlightedHistoryIndex = ref(-1)
-let stationSearchTimeout = null
-
-// Helper to copy text to clipboard
-const copyToClipboard = async (text) => {
-  if (!text) return false
-  try {
-    if (navigator?.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch (e) {}
-  try {
-    const textArea = document.createElement('textarea')
-    textArea.value = text
-    document.body.appendChild(textArea)
-    textArea.select()
-    document.execCommand('copy')
-    document.body.removeChild(textArea)
-    return true
-  } catch (e) {
-    return false
-  }
-}
-
-// Load recent history buffer from DB (up to 500 records)
-const loadQuickHistory = async () => {
-  try {
-    const res = await anydeskApi.getQuickHistory({ limit: 500 })
-    quickHistoryList.value = res.data?.results || res.data || []
-  } catch (e) {
-    console.error('Failed to load quick anydesk history:', e)
-  }
-}
-
-// Search official AnyDesk stations from company database
-const searchDbStations = (query) => {
-  clearTimeout(stationSearchTimeout)
-  const converted = convertKazakhToDigits(query)
-  const clean = converted.replace(/\s+/g, '').trim()
-  if (!clean || clean.length < 2) {
-    dbStationSuggestions.value = []
-    return
-  }
-  stationSearchTimeout = setTimeout(async () => {
-    try {
-      const res = await anydeskApi.getAnydeskStations({ search: clean, page_size: 5 })
-      const list = res.data?.results || res.data || []
-      dbStationSuggestions.value = list.slice(0, 5)
-    } catch (e) {
-      dbStationSuggestions.value = []
-    }
-  }, 250)
-}
-
-// Filtered suggestions based on typed value from recent history buffer (max 20 records)
-const filteredHistory = computed(() => {
-  const convertedQ = convertKazakhToDigits(quickAnydeskId.value)
-  const q = convertedQ.trim()
-  if (!q) {
-    // Show top 20 most recent when input is empty
-    return quickHistoryList.value.slice(0, 20)
-  }
-  const cleanQ = q.replace(/\s+/g, '').toLowerCase()
-  const qLower = q.toLowerCase()
-  return quickHistoryList.value.filter(item => {
-    const cleanId = String(item.anydesk_id || '').replace(/\s+/g, '').toLowerCase()
-    const compName = String(item.company_name || '').toLowerCase()
-    return cleanId.includes(cleanQ) || compName.includes(qLower)
-  }).slice(0, 20)
-})
-
-const onQuickAnydeskFocus = () => {
-  if (quickHistoryList.value.length === 0) {
-    loadQuickHistory()
-  }
-  showHistoryDropdown.value = true
-  highlightedHistoryIndex.value = -1
-  if (quickAnydeskId.value.trim().length >= 2) {
-    searchDbStations(quickAnydeskId.value)
-  }
-}
-
-const onQuickAnydeskInput = () => {
-  quickAnydeskId.value = convertKazakhToDigits(quickAnydeskId.value)
-  showHistoryDropdown.value = true
-  highlightedHistoryIndex.value = -1
-  searchDbStations(quickAnydeskId.value)
-}
-
-const closeHistoryDropdown = () => {
-  showHistoryDropdown.value = false
-  highlightedHistoryIndex.value = -1
-}
-
-const clearQuickAnydesk = () => {
-  quickAnydeskId.value = ''
-  dbStationSuggestions.value = []
-  highlightedHistoryIndex.value = -1
-}
-
-const navigateHistory = (direction) => {
-  if (!showHistoryDropdown.value) {
-    showHistoryDropdown.value = true
-    highlightedHistoryIndex.value = 0
-    return
-  }
-  const len = filteredHistory.value.length
-  if (len === 0) return
-  let next = highlightedHistoryIndex.value + direction
-  if (next < 0) next = len - 1
-  if (next >= len) next = 0
-  highlightedHistoryIndex.value = next
-}
-
-const onQuickAnydeskTab = (e) => {
-  if (showHistoryDropdown.value) {
-    if (dbStationSuggestions.value.length > 0) {
-      e.preventDefault()
-      quickAnydeskId.value = dbStationSuggestions.value[0].anydesk_id
-      closeHistoryDropdown()
-      return
-    }
-    if (filteredHistory.value.length > 0) {
-      e.preventDefault()
-      const item = highlightedHistoryIndex.value >= 0
-        ? filteredHistory.value[highlightedHistoryIndex.value]
-        : filteredHistory.value[0]
-      if (item) {
-        quickAnydeskId.value = item.anydesk_id
-        closeHistoryDropdown()
-      }
-    }
-  }
-}
-
-const selectDbStation = async (station) => {
-  quickAnydeskId.value = station.anydesk_id
-  closeHistoryDropdown()
-  await launchQuickAnydesk()
-}
-
-const selectHistoryItem = async (item) => {
-  quickAnydeskId.value = item.anydesk_id
-  closeHistoryDropdown()
-  await launchQuickAnydesk()
-}
-
-const deleteHistoryItem = async (item) => {
-  try {
-    if (item.id) {
-      await anydeskApi.deleteQuickHistory(item.id)
-    }
-    const idx = quickHistoryList.value.findIndex(h => (item.id && h.id === item.id) || h.anydesk_id === item.anydesk_id)
-    if (idx !== -1) {
-      quickHistoryList.value.splice(idx, 1)
-    }
-    toast.add({
-      severity: 'info',
-      summary: 'Буфер AnyDesk',
-      detail: `Номер ${item.anydesk_id} удален из истории`,
-      life: 2000,
-    })
-  } catch (e) {
-    console.error('Failed to delete history item:', e)
-  }
-}
-
-const formatHistoryTime = (dateStr) => {
-  if (!dateStr) return ''
-  try {
-    const d = new Date(dateStr)
-    const now = new Date()
-    const isToday = d.toDateString() === now.toDateString()
-    const hours = String(d.getHours()).padStart(2, '0')
-    const mins = String(d.getMinutes()).padStart(2, '0')
-    if (isToday) {
-      return `${hours}:${mins}`
-    }
-    const day = String(d.getDate()).padStart(2, '0')
-    const month = String(d.getMonth() + 1).padStart(2, '0')
-    return `${day}.${month}`
-  } catch (e) {
-    return ''
-  }
-}
-
-const onQuickAnydeskEnter = async () => {
-  quickAnydeskId.value = convertKazakhToDigits(quickAnydeskId.value)
-  if (showHistoryDropdown.value && highlightedHistoryIndex.value >= 0 && filteredHistory.value[highlightedHistoryIndex.value]) {
-    const item = filteredHistory.value[highlightedHistoryIndex.value]
-    await selectHistoryItem(item)
-    return
-  }
-  closeHistoryDropdown()
-  await launchQuickAnydesk()
-}
-
-const onQuickAnydeskButtonClick = async () => {
-  closeHistoryDropdown()
-  await launchQuickAnydesk()
-}
-
-const launchQuickAnydesk = async () => {
-  // Requirement: "при нажатие на ввод пробелы долны убираться и передаваться значение без пробелов"
-  // Also converts Kazakh number-row keys to digits
-  const converted = convertKazakhToDigits(quickAnydeskId.value)
-  const rawId = converted.trim()
-  const cleanId = rawId.replace(/\s+/g, '')
-  quickAnydeskId.value = cleanId
-
-  if (!cleanId) {
-    toast.add({
-      severity: 'warn',
-      summary: 'AnyDesk ID',
-      detail: 'Введите AnyDesk ID для подключения',
-      life: 2500,
-    })
-    return
-  }
-
-  const cleanDigits = cleanId.replace(/\D/g, '')
-  let matchedStation = null
-
-  if (cleanDigits) {
-    try {
-      const res = await anydeskApi.getAnydeskStations({ search: cleanId })
-      const results = res.data?.results || res.data || []
-      matchedStation = results.find(
-        (s) => s.anydesk_id && s.anydesk_id.replace(/\D/g, '') === cleanDigits
-      )
-    } catch (e) {
-      // Ignore lookup errors
-    }
-  }
-
-  if (matchedStation) {
-    const placeName = matchedStation.company_place_name || matchedStation.company_name || 'Заведение'
-    const stationDesc = matchedStation.description || 'Рабочее место'
-    quickAnydeskStation.value = {
-      anydesk_id: matchedStation.anydesk_id,
-      description: `${placeName} (${stationDesc})`,
-      any_pass: matchedStation.any_pass || '',
-    }
-
-    // If password exists, copy to clipboard and notify
-    let passCopied = false
-    if (matchedStation.any_pass) {
-      passCopied = await copyToClipboard(matchedStation.any_pass)
-    }
-
-    toast.add({
-      severity: passCopied ? 'success' : 'info',
-      summary: placeName,
-      detail: passCopied
-        ? `Рабочее место: «${stationDesc}» • Пароль скопирован в буфер`
-        : `Рабочее место: «${stationDesc}»`,
-      life: 4000,
-    })
-  } else {
-    quickAnydeskStation.value = {
-      anydesk_id: cleanId,
-      description: 'Быстрое подключение',
-      any_pass: '',
-    }
-  }
-
-  // Save entered AnyDesk ID to buffer in database (limited to 500 records)
-  try {
-    const compName = matchedStation
-      ? ((matchedStation.company_place_name || matchedStation.company_name)
-          ? `${matchedStation.company_place_name || matchedStation.company_name} (${matchedStation.description || 'Рабочее место'})`
-          : (matchedStation.description || ''))
-      : ''
-    const saveRes = await anydeskApi.saveQuickHistory({
-      anydesk_id: cleanId,
-      company_name: compName,
-    })
-    if (saveRes.data) {
-      const savedItem = saveRes.data
-      const idx = quickHistoryList.value.findIndex(h => h.anydesk_id === cleanId)
-      if (idx !== -1) {
-        quickHistoryList.value.splice(idx, 1)
-      }
-      quickHistoryList.value.unshift(savedItem)
-      if (quickHistoryList.value.length > 500) {
-        quickHistoryList.value.splice(500)
-      }
-    }
-  } catch (err) {
-    console.error('Error saving quick anydesk history:', err)
-  }
-
-  showQuickAnydeskModal.value = true
-}
-
 let searchTimeout = null
 const onSearchInput = () => {
   clearTimeout(searchTimeout)
@@ -3141,22 +2639,34 @@ const getCompanyLicenseTooltip = (company) => {
   return getLicenseTooltip(company)
 }
 
-const handleClickOutside = (e) => {
-  if (quickAnydeskContainerRef.value && !quickAnydeskContainerRef.value.contains(e.target)) {
-    closeHistoryDropdown()
-  }
-}
-
 onMounted(() => {
   window.addEventListener('ksz_key_modules_updated', onKeyModulesUpdated)
-  window.addEventListener('click', handleClickOutside)
   loadFilterOptions()
   loadCompanies()
-  loadQuickHistory()
 })
 
 onUnmounted(() => {
   window.removeEventListener('ksz_key_modules_updated', onKeyModulesUpdated)
-  window.removeEventListener('click', handleClickOutside)
 })
 </script>
+
+<style scoped>
+.company-sticky-table {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.company-sticky-table :deep(.p-datatable-table-container) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.company-sticky-table :deep(.p-datatable-thead) {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+</style>

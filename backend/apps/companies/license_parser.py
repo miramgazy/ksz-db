@@ -240,3 +240,29 @@ def is_license_active(license_data: Dict[str, Any], key_modules: Optional[List[s
         pass
 
     return False
+
+
+def extract_front_count(license_data: Optional[Dict[str, Any]]) -> int:
+    """
+    Извлекает количество подключений модуля RMS (Front Fast Food)
+    из сохранённых данных текущей лицензии (license_data).
+    """
+    if not license_data or not isinstance(license_data, dict):
+        return 0
+    if not license_data.get('success', False):
+        return 0
+
+    modules = license_data.get('modules') or []
+    total = 0
+    for m in modules:
+        if not isinstance(m, dict):
+            continue
+        name = (m.get('name') or '').strip().lower()
+        if name == 'rms (front fast food)':
+            try:
+                cnt = int(m.get('count') or 0)
+                if cnt > 0:
+                    total += cnt
+            except (ValueError, TypeError):
+                pass
+    return total
