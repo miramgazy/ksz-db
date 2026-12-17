@@ -845,7 +845,8 @@ class CompanyViewSet(viewsets.ModelViewSet):
         all_companies = list(
             Company.objects.values(
                 'id', 'software_type', 'node_type', 'status',
-                'department', 'launch_date', 'deactivation_date', 'license_data'
+                'department', 'launch_date', 'deactivation_date', 'license_data',
+                'server_status', 'server_checked_at'
             )
         )
 
@@ -889,6 +890,16 @@ class CompanyViewSet(viewsets.ModelViewSet):
         fronts_all = sum(fronts_by_id[c['id']] for c in scoped)
         companies_with_fronts = sum(1 for c in scoped if c['status'] and fronts_by_id[c['id']] > 0)
         overview_without_launch = sum(1 for c in scoped if not c['launch_date'])
+
+        servers_online = sum(
+            1 for c in scoped
+            if c['status'] and c.get('server_checked_at') is not None and (c.get('server_status') or '').lower() == 'online'
+        )
+        servers_offline = sum(
+            1 for c in scoped
+            if c['status'] and c.get('server_checked_at') is not None and (c.get('server_status') or '').lower() == 'offline'
+        )
+        servers_unchecked = max(active_cnt - servers_online - servers_offline, 0)
 
         # Department breakdown
         dept_map = {}
@@ -1153,6 +1164,11 @@ class CompanyViewSet(viewsets.ModelViewSet):
                     'total_active': fronts_active,
                     'total_all': fronts_all,
                     'companies_with_fronts': companies_with_fronts,
+                },
+                'servers': {
+                    'online': servers_online,
+                    'offline': servers_offline,
+                    'unchecked': servers_unchecked,
                 },
                 'without_launch_date': overview_without_launch,
                 'by_department': by_department,

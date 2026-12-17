@@ -147,10 +147,21 @@
                   {{ data.overview.active_percent }}%
                 </span>
               </div>
-              <div v-if="isIiko" class="mt-2 pt-2 border-t border-emerald-100/70 dark:border-emerald-950/60 flex items-center gap-3 text-xs font-mono text-slate-500 dark:text-slate-400">
-                <span>RMS: <strong class="text-emerald-700 dark:text-emerald-300">{{ data.overview.rms.active }}</strong></span>
-                <span>•</span>
-                <span>Chain: <strong class="text-indigo-600 dark:text-indigo-400">{{ data.overview.chain.active }}</strong></span>
+              <div v-if="isIiko" class="mt-2 pt-2 border-t border-emerald-100/70 dark:border-emerald-950/60 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-500 dark:text-slate-400">
+                <div class="flex items-center gap-2">
+                  <span>RMS: <strong class="text-emerald-700 dark:text-emerald-300">{{ data.overview.rms.active }}</strong></span>
+                  <span>•</span>
+                  <span>Chain: <strong class="text-indigo-600 dark:text-indigo-400">{{ data.overview.chain.active }}</strong></span>
+                </div>
+                <div
+                  class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/70"
+                  :title="`Серверы активных заведений — Включено (online): ${data.overview.servers?.online ?? 0} / Отключено (offline): ${data.overview.servers?.offline ?? 0} • Не проверено: ${data.overview.servers?.unchecked ?? 0}`"
+                >
+                  <i class="pi pi-server text-[10px] text-slate-400"></i>
+                  <span class="font-bold text-emerald-600 dark:text-emerald-400">{{ data.overview.servers?.online ?? 0 }}</span>
+                  <span class="text-slate-400">/</span>
+                  <span class="font-bold text-rose-600 dark:text-rose-400">{{ data.overview.servers?.offline ?? 0 }}</span>
+                </div>
               </div>
               <div v-else class="mt-2 pt-2 border-t border-emerald-100/70 dark:border-emerald-950/60 text-xs text-emerald-600/80 dark:text-emerald-400/80">
                 Работают в штатном режиме
