@@ -269,9 +269,21 @@
               >
                 <div class="flex items-center justify-between gap-2">
                   <span class="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">{{ dept.name }}</span>
-                  <span class="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
-                    {{ dept.total }}
-                  </span>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span
+                      v-if="isIiko"
+                      class="inline-flex items-center gap-1 text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                      :title="`Серверы активных заведений — Включено (online): ${dept.servers_online ?? 0} / Отключено (offline): ${dept.servers_offline ?? 0} • Не проверено: ${dept.servers_unchecked ?? 0}`"
+                    >
+                      <i class="pi pi-server text-[9px] text-slate-400"></i>
+                      <span class="font-bold text-emerald-600 dark:text-emerald-400">{{ dept.servers_online ?? 0 }}</span>
+                      <span class="text-slate-400">/</span>
+                      <span class="font-bold text-rose-600 dark:text-rose-400">{{ dept.servers_offline ?? 0 }}</span>
+                    </span>
+                    <span class="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                      {{ dept.total }}
+                    </span>
+                  </div>
                 </div>
 
                 <!-- Stacked Progress Bar -->

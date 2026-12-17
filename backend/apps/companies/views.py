@@ -915,6 +915,9 @@ class CompanyViewSet(viewsets.ModelViewSet):
                     'chain_total': 0,
                     'chain_active': 0,
                     'fronts_active': 0,
+                    'servers_online': 0,
+                    'servers_offline': 0,
+                    'servers_unchecked': 0,
                 }
 
         for c in scoped:
@@ -930,12 +933,22 @@ class CompanyViewSet(viewsets.ModelViewSet):
                     'chain_total': 0,
                     'chain_active': 0,
                     'fronts_active': 0,
+                    'servers_online': 0,
+                    'servers_offline': 0,
+                    'servers_unchecked': 0,
                 }
             entry = dept_map[d_name]
             entry['total'] += 1
             if c['status']:
                 entry['active'] += 1
                 entry['fronts_active'] += fronts_by_id[c['id']]
+                srv_status = (c.get('server_status') or '').lower()
+                if c.get('server_checked_at') is not None and srv_status == 'online':
+                    entry['servers_online'] += 1
+                elif c.get('server_checked_at') is not None and srv_status == 'offline':
+                    entry['servers_offline'] += 1
+                else:
+                    entry['servers_unchecked'] += 1
             else:
                 entry['inactive'] += 1
             if c['node_type'] == Company.NodeType.CHAIN:
