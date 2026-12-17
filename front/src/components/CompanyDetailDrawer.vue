@@ -759,6 +759,25 @@
           <InputText v-model="editForm.system_admin_password" class="w-full font-mono text-sm" />
         </div>
 
+        <div
+          v-if="isChain && isAdminCredsChanged"
+          class="col-span-1 md:col-span-2 flex items-center gap-2 p-2 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800"
+        >
+          <Checkbox
+            v-model="applyAdminCredsToBranches"
+            :binary="true"
+            inputId="apply_admin_creds_branches"
+            @change="adminCredsPromptAnswered = true"
+          />
+          <label
+            for="apply_admin_creds_branches"
+            class="text-xs font-semibold text-amber-800 dark:text-amber-200 cursor-pointer flex items-center gap-1.5"
+          >
+            <i class="pi pi-key text-amber-600 dark:text-amber-400"></i>
+            Применить {{ adminCredsChangeBannerLabel }} администратора ко всем входящим RMS-точкам сети ({{ branchesCount }} шт.)
+          </label>
+        </div>
+
         <div v-if="editForm.software_type !== 'ROSTA'">
           <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">CRM ID</label>
           <InputText v-model="editForm.crm_id" class="w-full font-mono text-sm" />
@@ -1431,8 +1450,10 @@ watch(() => props.modelValue, async (val) => {
     isCopyMode.value = false
     applyDeactivationToBranches.value = false
     applyDepartmentToBranches.value = false
+    applyAdminCredsToBranches.value = false
     deactivationPromptAnswered.value = false
     departmentPromptAnswered.value = false
+    adminCredsPromptAnswered.value = false
     if (props.companyId) {
       await loadCompany(props.companyId)
     } else {
@@ -1697,8 +1718,32 @@ const isChain = computed(() => {
 const branchesCount = computed(() => company.value?.branches_count || 0)
 const applyDeactivationToBranches = ref(false)
 const applyDepartmentToBranches = ref(false)
+const applyAdminCredsToBranches = ref(false)
 const deactivationPromptAnswered = ref(false)
 const departmentPromptAnswered = ref(false)
+const adminCredsPromptAnswered = ref(false)
+
+const isAdminLoginChanged = computed(() => {
+  return (editForm.value.system_admin_name || '') !== (company.value?.system_admin_name || '')
+})
+const isAdminPasswordChanged = computed(() => {
+  return (editForm.value.system_admin_password || '') !== (company.value?.system_admin_password || '')
+})
+const isAdminCredsChanged = computed(() => {
+  return isAdminLoginChanged.value || isAdminPasswordChanged.value
+})
+const adminCredsChangeBannerLabel = computed(() => {
+  if (isAdminLoginChanged.value && isAdminPasswordChanged.value) return 'новые логин и пароль'
+  if (isAdminLoginChanged.value) return 'новый логин'
+  return 'новый пароль'
+})
+
+watch(isAdminCredsChanged, (changed) => {
+  if (!changed) {
+    applyAdminCredsToBranches.value = false
+    adminCredsPromptAnswered.value = false
+  }
+})
 
 const showCascadeConfirmDialog = ref(false)
 const cascadeConfirmData = ref({
@@ -1818,6 +1863,35 @@ const promptChainDepartment = async () => {
   } else if (res === false) {
     applyDepartmentToBranches.value = false
     departmentPromptAnswered.value = true
+    return false
+  } else {
+    return null
+  }
+}
+
+const promptChainAdminCreds = async () => {
+  const count = branchesCount.value
+  const label = adminCredsChangeBannerLabel.value
+  const res = await askCascadeConfirm({
+    header: 'Обновление данных администратора сети',
+    question: `Вы хотите применить ${label} администратора ко всем RMS-точкам этого чейна?`,
+    subtext: count > 0
+      ? `В данный чейн входит ${count} активных RMS-точек. При выборе «Да, для всех RMS» ${label} администратора будут обновлены для чейна и всех входящих RMS-точек.`
+      : `При выборе «Да, для всех RMS» ${label} администратора будут обновлены для чейна и всех входящих RMS-точек.`,
+    icon: 'pi pi-key',
+    iconColor: 'text-amber-600 dark:text-amber-400',
+    iconBg: 'bg-amber-100 dark:bg-amber-950/60',
+    acceptLabel: 'Да, для всех RMS',
+    acceptSeverity: 'primary',
+    rejectLabel: 'Нет, только чейн',
+  })
+  if (res === true) {
+    applyAdminCredsToBranches.value = true
+    adminCredsPromptAnswered.value = true
+    return true
+  } else if (res === false) {
+    applyAdminCredsToBranches.value = false
+    adminCredsPromptAnswered.value = true
     return false
   } else {
     return null
@@ -2042,8 +2116,10 @@ const startEdit = async () => {
   isCopyMode.value = false
   applyDeactivationToBranches.value = false
   applyDepartmentToBranches.value = false
+  applyAdminCredsToBranches.value = false
   deactivationPromptAnswered.value = false
   departmentPromptAnswered.value = false
+  adminCredsPromptAnswered.value = false
   editForm.value = {
     ...company.value,
     deactivation_comment: company.value.deactivation_comment || '',
@@ -2088,6 +2164,12 @@ const saveEdit = async () => {
     if (res === null) return
   }
 
+  // If chain admin login or password changed and prompt was not answered, prompt now
+  if (isChain.value && isAdminCredsChanged.value && !adminCredsPromptAnswered.value) {
+    const res = await promptChainAdminCreds()
+    if (res === null) return
+  }
+
   saving.value = true
   try {
     const {
@@ -2119,16 +2201,30 @@ const saveEdit = async () => {
       deactivation_date: !editForm.value.status ? (editForm.value.deactivation_date || new Date().toISOString().slice(0, 10)) : null,
       apply_deactivation_to_branches: isChain.value && !editForm.value.status ? applyDeactivationToBranches.value : false,
       apply_department_to_branches: isChain.value && editForm.value.department !== company.value?.department ? applyDepartmentToBranches.value : false,
+      apply_admin_login_to_branches: isChain.value && isAdminLoginChanged.value ? applyAdminCredsToBranches.value : false,
+      apply_admin_password_to_branches: isChain.value && isAdminPasswordChanged.value ? applyAdminCredsToBranches.value : false,
     }
     let res
     if (company.value?.id && !isCopyMode.value) {
       res = await companiesApi.updateCompany(company.value.id, payload)
-      let successDetail = 'Данные заведения сохранены'
+      const cascadeNotes = []
       if (payload.apply_deactivation_to_branches) {
-        successDetail = `Чейн и все входящие точки (${branchesCount.value} шт.) успешно деактивированы`
-      } else if (payload.apply_department_to_branches) {
-        successDetail = `Департамент «${payload.department}» успешно применен к чейну и всем входящим точкам (${branchesCount.value} шт.)`
+        cascadeNotes.push(`чейн и все входящие точки (${branchesCount.value} шт.) успешно деактивированы`)
       }
+      if (payload.apply_department_to_branches) {
+        cascadeNotes.push(`департамент «${payload.department}» применен к чейну и всем входящим точкам (${branchesCount.value} шт.)`)
+      }
+      if (payload.apply_admin_login_to_branches || payload.apply_admin_password_to_branches) {
+        const credsLabel = payload.apply_admin_login_to_branches && payload.apply_admin_password_to_branches
+          ? 'логин и пароль администратора применены'
+          : payload.apply_admin_login_to_branches
+            ? 'логин администратора применен'
+            : 'пароль администратора применен'
+        cascadeNotes.push(`${credsLabel} к чейну и всем входящим RMS-точкам (${branchesCount.value} шт.)`)
+      }
+      const successDetail = cascadeNotes.length
+        ? cascadeNotes.map((s, idx) => idx === 0 ? s.charAt(0).toUpperCase() + s.slice(1) : s).join('; ')
+        : 'Данные заведения сохранены'
       toast.add({ severity: 'success', summary: 'Успешно', detail: successDetail, life: 3000 })
     } else {
       res = await companiesApi.createCompany(payload)

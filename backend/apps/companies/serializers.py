@@ -271,6 +271,8 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
         data.pop('its_cost', None)
         self.apply_deactivation_to_branches = data.pop('apply_deactivation_to_branches', False)
         self.apply_department_to_branches = data.pop('apply_department_to_branches', False)
+        self.apply_admin_login_to_branches = data.pop('apply_admin_login_to_branches', False)
+        self.apply_admin_password_to_branches = data.pop('apply_admin_password_to_branches', False)
         return super().to_internal_value(data)
 
     def get_branches_count(self, obj):
@@ -368,10 +370,16 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
         password = validated_data.pop('system_admin_password', None)
         apply_deact = getattr(self, 'apply_deactivation_to_branches', False)
         apply_dept = getattr(self, 'apply_department_to_branches', False)
+        apply_admin_login = getattr(self, 'apply_admin_login_to_branches', False)
+        apply_admin_password = getattr(self, 'apply_admin_password_to_branches', False)
         if isinstance(apply_deact, str):
             apply_deact = apply_deact.lower() in ('true', '1', 'yes')
         if isinstance(apply_dept, str):
             apply_dept = apply_dept.lower() in ('true', '1', 'yes')
+        if isinstance(apply_admin_login, str):
+            apply_admin_login = apply_admin_login.lower() in ('true', '1', 'yes')
+        if isinstance(apply_admin_password, str):
+            apply_admin_password = apply_admin_password.lower() in ('true', '1', 'yes')
 
         old_server = (instance.server_name or '').strip()
         old_port = (instance.port_number or '443').strip()
@@ -413,6 +421,15 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
             # 2. Cascade department change to all branches
             if apply_dept and company.department:
                 company.branches.all().update(department=company.department)
+
+            # 3. Cascade admin login / password change to all branches
+            creds_update = {}
+            if apply_admin_login:
+                creds_update['system_admin_name'] = company.system_admin_name
+            if apply_admin_password:
+                creds_update['system_admin_password_enc'] = company.system_admin_password_enc
+            if creds_update:
+                company.branches.all().update(**creds_update)
 
         # Ensure city, business_type, licence_type, department exist in directory tables
         if company.city:
