@@ -192,7 +192,7 @@ class CompanyListSerializer(CompanyWebkassaMixin, serializers.ModelSerializer):
         fields = (
             'id', 'software_type', 'node_type', 'parent_chain', 'parent_chain_name',
             'branches_count', 'place_name', 'company_name', 'bin', 'cabinet_name',
-            'crm_id', 'uid', 'system_admin_name', 'system_admin_password',
+            'crm_id', 'uid', 'pp_id', 'system_admin_name', 'system_admin_password',
             'business_type', 'licence_type', 'requires_tech_access', 'iiko_version',
             'server_name', 'port_number', 'city', 'department', 'status', 'launch_date', 'deactivation_date', 'deactivation_comment',
             'iiko_rosta', 'sort_number', 'no_ip', 'helpdesk_its', 'its_expires_at', 'its_days_remaining', 'its_cost', 'iiko_web_address',
@@ -275,6 +275,13 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
                 data['launch_date'] = None
             elif isinstance(ld_val, str) and 'T' in ld_val:
                 data['launch_date'] = ld_val.split('T')[0]
+        if 'pp_id' in data:
+            import re
+            raw_pp = str(data.get('pp_id') or '').strip()
+            m_pp = re.search(r'clientId=([0-9A-Za-z_-]+)', raw_pp, re.IGNORECASE)
+            if m_pp:
+                raw_pp = m_pp.group(1).strip()
+            data['pp_id'] = raw_pp
         self.apply_deactivation_to_branches = data.pop('apply_deactivation_to_branches', False)
         self.apply_department_to_branches = data.pop('apply_department_to_branches', False)
         self.apply_admin_login_to_branches = data.pop('apply_admin_login_to_branches', False)
@@ -289,7 +296,7 @@ class CompanyDetailSerializer(CompanyWebkassaMixin, serializers.ModelSerializer)
         fields = (
             'id', 'software_type', 'node_type', 'parent_chain', 'parent_chain_name',
             'branches_count', 'place_name', 'company_name', 'bin', 'cabinet_name',
-            'crm_id', 'uid', 'system_admin_name', 'system_admin_password',
+            'crm_id', 'uid', 'pp_id', 'system_admin_name', 'system_admin_password',
             'business_type', 'licence_type', 'requires_tech_access', 'iiko_version',
             'server_name', 'port_number', 'image_link', 'no_ip',
             'iiko_rosta', 'sort_number', 'helpdesk_its', 'its_expires_at', 'its_days_remaining', 'its_cost', 'city', 'department',

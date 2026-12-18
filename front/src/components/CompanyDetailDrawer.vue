@@ -187,7 +187,7 @@
             </button>
           </div>
 
-          <!-- Partner Portal with auto-copy UID -->
+          <!-- Partners Portal: direct client card if pp_id exists, else clients list with auto-copy UID -->
           <Button
             v-if="company.software_type !== 'ROSTA'"
             label="Partners Portal"
@@ -195,7 +195,7 @@
             severity="secondary"
             outlined
             size="small"
-            title="Открыть Partners Portal и скопировать UID"
+            :title="company.pp_id ? `Открыть карточку клиента в Partners Portal (ID: ${company.pp_id})` : 'Открыть Partners Portal и скопировать UID'"
             @click="openPartnersPortal"
           />
 
@@ -288,10 +288,15 @@
 
         <div class="p-3 bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg">
           <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">CRM ID / UID:</div>
-          <div class="flex items-center gap-2 mt-0.5">
+          <div class="flex items-center gap-2 mt-0.5 flex-wrap">
             <QuickCopyBtn :text="company.crm_id" label="CRM ID" />
             <span class="text-slate-300 dark:text-slate-600">|</span>
             <QuickCopyBtn :text="company.uid" label="UID" />
+          </div>
+          <div v-if="company.software_type !== 'ROSTA'" class="mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-700/70 flex items-center gap-1.5 text-xs">
+            <span class="text-slate-500 dark:text-slate-400 font-medium">Partners Portal ID:</span>
+            <QuickCopyBtn v-if="company.pp_id" :text="company.pp_id" label="Partners Portal ID" />
+            <span v-else class="text-slate-400 dark:text-slate-500 font-mono">—</span>
           </div>
         </div>
 
@@ -791,6 +796,16 @@
         <div v-if="editForm.software_type !== 'ROSTA'">
           <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">UID</label>
           <InputText v-model="editForm.uid" class="w-full font-mono text-sm" />
+        </div>
+
+        <div v-if="editForm.software_type !== 'ROSTA'">
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Partners Portal ID</label>
+          <InputText
+            v-model="editForm.pp_id"
+            placeholder="Например: 8599526 или ссылка с clientId"
+            class="w-full font-mono text-sm"
+            @blur="editForm.pp_id = extractPartnersPortalId(editForm.pp_id)"
+          />
         </div>
 
         <!-- Licence Type Dropdown with Manage Modal Trigger -->
@@ -1386,7 +1401,7 @@ import AnydeskVersionSelectModal from './AnydeskVersionSelectModal.vue'
 import CompanyLicenseDialog from './CompanyLicenseDialog.vue'
 import WebkassaRegisterModal from './WebkassaRegisterModal.vue'
 import TechAccessModal from './TechAccessModal.vue'
-import { buildClearbatUrl, buildLicenseUrl } from '../utils/techAccess'
+import { buildClearbatUrl, buildLicenseUrl, getPartnersPortalUrl, extractPartnersPortalId } from '../utils/techAccess'
 import { webkassaApi } from '../api/webkassa'
 import {
   getDaysRemaining,
@@ -1503,6 +1518,7 @@ watch(() => props.modelValue, async (val) => {
         system_admin_password: '',
         crm_id: '',
         uid: '',
+        pp_id: '',
         licence_type: '',
         iiko_version: '',
         iiko_web_address: '',
@@ -2119,6 +2135,7 @@ const startCopy = async () => {
 
     // ПОЛЯ, КОТОРЫЕ ОБЯЗАТЕЛЬНО ДОЛЖНЫ БЫТЬ ЧИСТЫМИ:
     uid: '',
+    pp_id: '',
     server_name: '',
     crm_id: '',
     cabinet_name: '',
@@ -2143,6 +2160,7 @@ const startEdit = async () => {
   adminCredsPromptAnswered.value = false
   editForm.value = {
     ...company.value,
+    pp_id: company.value.pp_id || '',
     launch_date: company.value.launch_date || '',
     deactivation_comment: company.value.deactivation_comment || '',
     deactivation_date: company.value.deactivation_date || (company.value.status ? null : new Date().toISOString().slice(0, 10)),
@@ -2216,6 +2234,7 @@ const saveEdit = async () => {
 
     const payload = {
       ...cleanData,
+      pp_id: extractPartnersPortalId(editForm.value.pp_id),
       cabinet_name: editForm.value.cabinet_name || '',
       helpdesk_its: editForm.value.is_its ? 'Да' : 'Нет',
       its_expires_at: editForm.value.is_its ? (editForm.value.its_expires_at || '2026-12-31') : null,
@@ -2283,6 +2302,7 @@ const techAccessCompany = computed(() => {
       place_name: editForm.value.place_name?.trim() || company.value?.place_name || 'Новое заведение',
       licence_type: editForm.value.licence_type || '',
       uid: editForm.value.uid?.trim() || '',
+      pp_id: extractPartnersPortalId(editForm.value.pp_id),
       server_name: editForm.value.server_name?.trim() || '',
       port_number: editForm.value.port_number?.trim() || '443',
       status: editForm.value.status,
@@ -2669,10 +2689,15 @@ const openServer = async () => {
 }
 
 const openPartnersPortal = async () => {
+  const ppId = extractPartnersPortalId(company.value?.pp_id)
+  if (ppId) {
+    window.open(getPartnersPortalUrl(ppId), '_blank')
+    return
+  }
   if (company.value?.uid) {
     await copyToClipboard(company.value.uid, 'UID')
   }
-  window.open('https://pp.iiko.ru/ru/cabinet/clients.html', '_blank')
+  window.open(getPartnersPortalUrl(''), '_blank')
 }
 
 const openBgImage = () => {

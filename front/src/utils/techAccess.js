@@ -1,6 +1,30 @@
 const STORAGE_KEY = 'ksz_tech_access_cache'
 
 export const PARTNERS_PORTAL_URL = 'https://pp.iiko.ru/ru/cabinet/clients.html'
+export const PARTNERS_PORTAL_CLIENT_URL_PREFIX = 'https://pp.iiko.ru/ru/cabinet/client-area/index.html?clientId='
+
+/**
+ * Extracts numeric/string clientId if the user pastes a full Partners Portal URL,
+ * otherwise returns the trimmed ID.
+ */
+export const extractPartnersPortalId = (raw) => {
+  const str = String(raw || '').trim()
+  if (!str) return ''
+  const match = str.match(/clientId=([0-9A-Za-z_-]+)/i)
+  return match ? match[1].trim() : str
+}
+
+/**
+ * Returns direct client card URL on Partners Portal when ppId is present,
+ * or falls back to the general clients list URL.
+ */
+export const getPartnersPortalUrl = (ppId) => {
+  const cleanId = extractPartnersPortalId(ppId)
+  if (cleanId) {
+    return `${PARTNERS_PORTAL_CLIENT_URL_PREFIX}${encodeURIComponent(cleanId)}`
+  }
+  return PARTNERS_PORTAL_URL
+}
 
 const readStore = () => {
   try {

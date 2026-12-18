@@ -34,16 +34,28 @@
         </p>
 
         <div class="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
-          <div class="flex items-center gap-1.5 text-xs min-w-0">
-            <span class="text-slate-500 dark:text-slate-400 font-medium shrink-0">UID:</span>
-            <span
-              v-if="company?.uid"
-              class="font-mono font-semibold text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 truncate max-w-[200px]"
-              :title="company.uid"
-            >
-              {{ company.uid }}
-            </span>
-            <span v-else class="text-amber-600 dark:text-amber-400 italic">не указан</span>
+          <div class="flex items-center gap-2 text-xs min-w-0 flex-wrap">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-slate-500 dark:text-slate-400 font-medium shrink-0">UID:</span>
+              <span
+                v-if="company?.uid"
+                class="font-mono font-semibold text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 truncate max-w-[160px]"
+                :title="company.uid"
+              >
+                {{ company.uid }}
+              </span>
+              <span v-else class="text-amber-600 dark:text-amber-400 italic">не указан</span>
+            </div>
+
+            <div v-if="company?.pp_id" class="flex items-center gap-1 min-w-0">
+              <span class="text-slate-500 dark:text-slate-400 font-medium shrink-0">PP ID:</span>
+              <span
+                class="font-mono font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800"
+                :title="`Прямая ссылка на карточку клиента (ID: ${company.pp_id})`"
+              >
+                {{ company.pp_id }}
+              </span>
+            </div>
           </div>
 
           <Button
@@ -53,7 +65,7 @@
             outlined
             size="small"
             class="shrink-0"
-            :title="company?.uid ? 'Скопировать UID и открыть Partners Portal' : 'Открыть Partners Portal'"
+            :title="company?.pp_id ? `Открыть карточку клиента в Partners Portal (ID: ${company.pp_id})` : (company?.uid ? 'Скопировать UID и открыть Partners Portal' : 'Открыть Partners Portal')"
             @click="openPartnersPortal"
           />
         </div>
@@ -166,7 +178,8 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import { useToast } from 'primevue/usetoast'
 import {
-  PARTNERS_PORTAL_URL,
+  getPartnersPortalUrl,
+  extractPartnersPortalId,
   getTechAccessCredentials,
   saveTechAccessCredentials,
   clearTechAccessCredentials,
@@ -266,6 +279,11 @@ const copyUidToClipboard = async (uid) => {
 }
 
 const openPartnersPortal = async () => {
+  const ppId = extractPartnersPortalId(props.company?.pp_id)
+  if (ppId) {
+    window.open(getPartnersPortalUrl(ppId), '_blank')
+    return
+  }
   const uid = props.company?.uid
   if (uid) {
     const ok = await copyUidToClipboard(uid)
@@ -278,7 +296,7 @@ const openPartnersPortal = async () => {
       })
     }
   }
-  window.open(PARTNERS_PORTAL_URL, '_blank')
+  window.open(getPartnersPortalUrl(''), '_blank')
 }
 
 const handleClearSession = () => {

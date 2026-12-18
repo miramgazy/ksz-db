@@ -95,6 +95,7 @@ class Company(models.Model):
     cabinet_name = models.CharField(max_length=255, blank=True, verbose_name='Название кабинета')
     crm_id = models.CharField(max_length=100, blank=True, db_index=True, verbose_name='CRM ID')
     uid = models.CharField(max_length=100, blank=True, db_index=True, verbose_name='UID')
+    pp_id = models.CharField(max_length=50, blank=True, default='', db_index=True, verbose_name='Partners Portal ID')
     system_admin_name = models.CharField(max_length=100, blank=True, default='iikoadm', verbose_name='Логин сисадмина')
     system_admin_password_enc = models.TextField(blank=True, verbose_name='Зашифрованный пароль сисадмина')
     business_type = models.CharField(max_length=100, blank=True, db_index=True, verbose_name='Тип заведения')
