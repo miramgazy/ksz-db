@@ -9,18 +9,20 @@
     <button
       v-show="!panelOpen"
       type="button"
-      class="mt-2 flex flex-col items-center justify-center gap-1.5 w-8 py-3 rounded-l-xl bg-white/50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:w-9 border border-r-0 border-slate-200/60 dark:border-slate-700/50 shadow-lg backdrop-blur-lg transition-all cursor-pointer quick-arrow-nudge group"
+      class="mt-2 flex flex-col items-center justify-center gap-1.5 w-8 py-3 rounded-l-xl bg-white/50 dark:bg-slate-900/50 text-slate-400 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:w-9 border border-r-0 border-slate-200/60 dark:border-slate-700/50 shadow-lg backdrop-blur-lg transition-all cursor-pointer quick-arrow-nudge group"
       title="Быстрый AnyDesk, генератор паролей и статус агента"
       aria-label="Открыть панель быстрого AnyDesk и инструментов"
       @click="openPanel({ focusInput: true })"
     >
       <span
-        class="w-2 h-2 rounded-full transition"
-        :class="companionStore.isOnline ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]' : 'bg-slate-400'"
+        class="w-2 h-2 rounded-full transition-colors duration-200"
+        :class="companionStore.isOnline
+          ? 'bg-slate-400 dark:bg-slate-500 group-hover:bg-emerald-500 group-hover:shadow-[0_0_6px_rgba(16,185,129,0.7)]'
+          : 'bg-slate-300 dark:bg-slate-600'"
         :title="companionStore.isOnline ? 'Агент активен' : 'Агент офлайн'"
       ></span>
-      <i class="pi pi-chevron-left text-xs font-bold group-hover:-translate-x-0.5 transition-transform"></i>
-      <i class="pi pi-desktop text-[10px] text-rose-500/80 dark:text-rose-400/80"></i>
+      <i class="pi pi-chevron-left text-xs font-bold group-hover:-translate-x-0.5 transition-all"></i>
+      <i class="pi pi-desktop text-[10px] text-slate-400 dark:text-slate-500 group-hover:text-rose-500 dark:group-hover:text-rose-400 transition-colors duration-200"></i>
     </button>
 
     <!-- Semi-Transparent Right Overlay Curtain -->

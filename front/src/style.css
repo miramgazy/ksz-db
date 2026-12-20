@@ -225,6 +225,47 @@ html.dark body {
   color: #f9fafb !important;
 }
 
+/* Frosted glass translucent right drawers (50% opacity, matching sidebar & quick tools) */
+.p-drawer.glass-drawer {
+  background-color: rgba(255, 255, 255, 0.50) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border-color: rgba(226, 232, 240, 0.6) !important;
+}
+
+.p-drawer.glass-drawer .p-drawer-header,
+.p-drawer.glass-drawer .p-drawer-content,
+.p-drawer.glass-drawer .p-drawer-footer {
+  background-color: transparent !important;
+}
+
+.p-drawer.glass-drawer .bg-white {
+  background-color: rgba(255, 255, 255, 0.68) !important;
+}
+
+.p-drawer.glass-drawer .bg-slate-50 {
+  background-color: rgba(248, 250, 252, 0.62) !important;
+}
+
+.dark .p-drawer.glass-drawer {
+  background-color: rgba(15, 23, 42, 0.50) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border-color: rgba(51, 65, 85, 0.55) !important;
+}
+
+.dark .p-drawer.glass-drawer .p-drawer-header,
+.dark .p-drawer.glass-drawer .p-drawer-content,
+.dark .p-drawer.glass-drawer .p-drawer-footer {
+  background-color: transparent !important;
+}
+
+.dark .p-drawer.glass-drawer .bg-white,
+.dark .p-drawer.glass-drawer .bg-slate-50,
+.dark .p-drawer.glass-drawer .bg-slate-100 {
+  background-color: rgba(30, 41, 59, 0.62) !important;
+}
+
 /* Modal form card containers with bg-white or bg-slate-50 inside dialogs and drawers */
 .dark .p-dialog .bg-white,
 .dark .p-drawer .bg-white,

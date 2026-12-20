@@ -16,7 +16,10 @@
     >
       <div class="flex items-center gap-2.5 min-w-0">
         <div
-          class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0"
+          class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-all duration-200"
+          :class="showColors
+            ? 'bg-blue-600 text-white shadow-xs'
+            : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'"
           title="KSZ.DB — Навигация"
         >
           <i class="pi pi-database text-sm"></i>
@@ -62,7 +65,9 @@
         :class="[
           isExpanded ? 'pr-2.5' : '',
           isRouteActive(item.to)
-            ? 'bg-blue-500/15 dark:bg-blue-500/25 text-blue-700 dark:text-blue-200 ring-1 ring-blue-300/60 dark:ring-blue-500/40'
+            ? (showColors
+                ? 'bg-blue-500/15 dark:bg-blue-500/25 text-blue-700 dark:text-blue-200 ring-1 ring-blue-300/60 dark:ring-blue-500/40'
+                : 'bg-slate-200/60 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200')
             : 'text-slate-800 dark:text-slate-100 hover:text-slate-950 dark:hover:text-white hover:bg-white/45 dark:hover:bg-slate-800/45'
         ]"
         :title="!isExpanded ? item.label : ''"
@@ -70,16 +75,29 @@
       >
         <span class="flex items-center gap-3 min-w-0">
           <span
-            class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition relative"
+            class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-all duration-200 relative"
             :class="isRouteActive(item.to)
-              ? 'bg-blue-600 text-white shadow-2xs'
-              : 'bg-slate-100/90 dark:bg-slate-800/90 group-hover:bg-white dark:group-hover:bg-slate-700'"
+              ? (showColors
+                  ? 'bg-blue-600 text-white shadow-2xs'
+                  : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300')
+              : (showColors
+                  ? 'bg-slate-100/90 dark:bg-slate-800/90 group-hover:bg-white dark:group-hover:bg-slate-700'
+                  : 'bg-transparent text-slate-400 dark:text-slate-500')"
           >
-            <i :class="[item.icon, isRouteActive(item.to) ? 'text-white' : item.iconClass, 'text-xs']"></i>
+            <i
+              :class="[
+                item.icon,
+                'text-xs transition-colors duration-200',
+                showColors
+                  ? (isRouteActive(item.to) ? 'text-white' : item.iconClass)
+                  : (isRouteActive(item.to) ? 'text-slate-600 dark:text-slate-300' : 'text-slate-400 dark:text-slate-500')
+              ]"
+            ></i>
             <!-- Pending dot when collapsed -->
             <span
               v-if="!isExpanded && item.badge && item.badge > 0"
-              class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"
+              class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-slate-900 transition-colors duration-200"
+              :class="showColors ? 'bg-rose-500' : 'bg-slate-400 dark:bg-slate-500'"
             ></span>
           </span>
           <span
@@ -106,7 +124,8 @@
       <button
         v-if="!isExpanded"
         type="button"
-        class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-amber-500 dark:hover:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+        class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors duration-200 cursor-pointer"
+        :class="showColors ? 'text-amber-500 dark:text-amber-300' : 'text-slate-400 dark:text-slate-500'"
         :title="themeStore.isDark ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'"
         @click="themeStore.toggleTheme"
       >
@@ -118,7 +137,8 @@
         <button
           v-if="!isExpanded"
           type="button"
-          class="w-8 h-8 rounded-lg flex items-center justify-center text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
+          class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-rose-50/70 dark:hover:bg-rose-950/50 transition-colors duration-200 cursor-pointer"
+          :class="showColors ? 'text-rose-500' : 'text-slate-400 dark:text-slate-500'"
           :title="`Выйти (${authStore.userDisplayName})`"
           @click="authStore.logout()"
         >
@@ -174,6 +194,8 @@ const themeStore = useThemeStore()
 
 const sidebarRef = ref(null)
 const isExpanded = ref(false)
+const isHovered = ref(false)
+const showColors = computed(() => isExpanded.value || isHovered.value)
 const pendingCount = ref(0)
 let openTimer = null
 let closeTimer = null
@@ -190,6 +212,7 @@ const clearTimers = () => {
 }
 
 const onSidebarEnter = () => {
+  isHovered.value = true
   clearTimers()
   if (!isExpanded.value) {
     openTimer = setTimeout(() => {
@@ -199,6 +222,7 @@ const onSidebarEnter = () => {
 }
 
 const onSidebarLeave = () => {
+  isHovered.value = false
   clearTimers()
   closeTimer = setTimeout(() => {
     isExpanded.value = false
