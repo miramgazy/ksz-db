@@ -2,7 +2,7 @@
   <div class="min-h-screen md:h-screen md:overflow-hidden flex flex-col bg-slate-50 dark:bg-slate-950 transition-colors">
     <Navbar />
 
-    <main class="flex-1 min-h-0 w-full px-10 sm:px-12 py-4 flex flex-col gap-3 md:overflow-hidden">
+    <main class="flex-1 min-h-0 w-full pl-14 pr-10 sm:pl-16 sm:pr-12 py-4 flex flex-col gap-3 md:overflow-hidden">
       <!-- Top Action & Filter Bar (Fixed while scrolling table) -->
       <div class="shrink-0 relative z-20 bg-white dark:bg-slate-900 rounded-xl shadow-xs border border-slate-200 dark:border-slate-800 p-3.5 flex flex-col gap-3">
         <!-- Single Compact Top Row: Current Page Title + iiko/Rosta Toggle + Action Buttons -->

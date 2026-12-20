@@ -2,7 +2,7 @@
   <div class="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 transition-colors">
     <Navbar />
 
-    <main class="flex-1 w-full px-10 sm:px-12 py-5 flex flex-col gap-5">
+    <main class="flex-1 w-full pl-14 pr-10 sm:pl-16 sm:pr-12 py-5 flex flex-col gap-5">
       <!-- Top Title & Action Bar -->
       <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>

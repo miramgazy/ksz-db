@@ -1,53 +1,45 @@
 <template>
-  <!-- Floating Left Sidebar Trigger Tab (no top header bar) -->
-  <button
-    v-show="!sidebarVisible"
-    type="button"
-    class="fixed left-0 top-16 z-40 flex flex-col items-center justify-center gap-1.5 w-8 py-3 rounded-r-xl bg-white/95 dark:bg-slate-900/95 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:w-9 border border-l-0 border-slate-200 dark:border-slate-700 shadow-lg backdrop-blur-xs transition-all cursor-pointer group"
-    title="Открыть меню навигации"
-    aria-label="Открыть меню навигации"
-    @click="sidebarVisible = true"
+  <!-- Left Full-Height Vertical Icon Rail with Semi-Transparent Hover/Click Overlay Curtain -->
+  <aside
+    ref="sidebarRef"
+    class="fixed left-0 top-0 bottom-0 z-50 flex flex-col border-r transition-[width,background-color,box-shadow] duration-200 ease-out overflow-hidden select-none"
+    :class="isExpanded
+      ? 'w-64 bg-white/50 dark:bg-slate-900/50 backdrop-blur-lg border-slate-200/60 dark:border-slate-700/50 shadow-2xl'
+      : 'w-12 bg-white/50 dark:bg-slate-900/50 backdrop-blur-lg border-slate-200/60 dark:border-slate-800/50 shadow-xs'"
+    @mouseenter="onSidebarEnter"
+    @mouseleave="onSidebarLeave"
   >
-    <i class="pi pi-bars text-xs font-bold group-hover:translate-x-0.5 transition-transform"></i>
-    <span
-      v-if="authStore.isSuperAdmin && pendingCount > 0"
-      class="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"
-      :title="`Ожидают подтверждения: ${pendingCount}`"
-    ></span>
-  </button>
-
-  <!-- Collapsible Left Sidebar Drawer -->
-  <Drawer
-    v-model:visible="sidebarVisible"
-    position="left"
-    class="!w-72"
-    :pt="{
-      root: { class: 'bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800' },
-      header: { class: '!px-4 !py-3.5 border-b border-slate-200 dark:border-slate-800 gap-1' },
-      content: { class: '!p-0 flex flex-col h-full' }
-    }"
-  >
-    <template #header>
-      <div class="flex items-center justify-between w-full pr-1">
-        <router-link
-          to="/"
-          class="flex items-center gap-2.5 group"
-          @click="sidebarVisible = false"
+    <!-- Header: Logo + Brand + Theme Toggle (when expanded) -->
+    <div
+      class="h-14 px-2 border-b border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between gap-2 shrink-0 cursor-pointer"
+      @click="onHeaderClick"
+    >
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div
+          class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0"
+          title="KSZ.DB — Навигация"
         >
-          <div class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs">
-            <i class="pi pi-database text-sm"></i>
-          </div>
-          <div class="flex flex-col">
-            <span class="font-bold text-slate-800 dark:text-slate-100 text-base leading-tight group-hover:text-blue-600 dark:group-hover:text-blue-400 transition">
-              KSZ<span class="text-blue-600 dark:text-blue-400">.DB</span>
-            </span>
-            <span class="text-[10px] text-slate-400 dark:text-slate-500 font-medium uppercase tracking-wider">
-              Навигация
-            </span>
-          </div>
-        </router-link>
+          <i class="pi pi-database text-sm"></i>
+        </div>
+        <div
+          class="flex flex-col min-w-0 transition-opacity duration-150"
+          :class="isExpanded ? 'opacity-100' : 'opacity-0 pointer-events-none'"
+        >
+          <span class="font-bold text-slate-800 dark:text-slate-100 text-base leading-tight whitespace-nowrap">
+            KSZ<span class="text-blue-600 dark:text-blue-400">.DB</span>
+          </span>
+          <span class="text-[10px] text-slate-400 dark:text-slate-500 font-medium uppercase tracking-wider whitespace-nowrap">
+            Навигация
+          </span>
+        </div>
+      </div>
 
-        <!-- Theme Toggle placed next to sidebar close button -->
+      <!-- Theme Toggle in Sidebar Header (visible when expanded) -->
+      <div
+        class="shrink-0 transition-opacity duration-150"
+        :class="isExpanded ? 'opacity-100' : 'opacity-0 pointer-events-none'"
+        @click.stop
+      >
         <Button
           :icon="themeStore.isDark ? 'pi pi-sun' : 'pi pi-moon'"
           text
@@ -58,68 +50,119 @@
           @click="themeStore.toggleTheme"
         />
       </div>
-    </template>
+    </div>
 
-    <div class="flex-1 overflow-y-auto px-3 py-4 flex flex-col gap-1">
+    <!-- Navigation Links -->
+    <nav class="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 flex flex-col gap-1.5">
       <router-link
         v-for="item in navItems"
         :key="item.to"
         :to="item.to"
-        class="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-all group"
-        :class="isRouteActive(item.to)
-          ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 shadow-2xs ring-1 ring-blue-200/70 dark:ring-blue-800/60'
-          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80'"
-        @click="sidebarVisible = false"
+        class="relative flex items-center justify-between rounded-lg p-0 transition-all group"
+        :class="[
+          isExpanded ? 'pr-2.5' : '',
+          isRouteActive(item.to)
+            ? 'bg-blue-500/15 dark:bg-blue-500/25 text-blue-700 dark:text-blue-200 ring-1 ring-blue-300/60 dark:ring-blue-500/40'
+            : 'text-slate-800 dark:text-slate-100 hover:text-slate-950 dark:hover:text-white hover:bg-white/45 dark:hover:bg-slate-800/45'
+        ]"
+        :title="!isExpanded ? item.label : ''"
+        @click="onNavClick"
       >
         <span class="flex items-center gap-3 min-w-0">
           <span
-            class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition"
+            class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition relative"
             :class="isRouteActive(item.to)
               ? 'bg-blue-600 text-white shadow-2xs'
-              : 'bg-slate-100 dark:bg-slate-800 group-hover:bg-white dark:group-hover:bg-slate-700'"
+              : 'bg-slate-100/90 dark:bg-slate-800/90 group-hover:bg-white dark:group-hover:bg-slate-700'"
           >
             <i :class="[item.icon, isRouteActive(item.to) ? 'text-white' : item.iconClass, 'text-xs']"></i>
+            <!-- Pending dot when collapsed -->
+            <span
+              v-if="!isExpanded && item.badge && item.badge > 0"
+              class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"
+            ></span>
           </span>
-          <span class="truncate">{{ item.label }}</span>
+          <span
+            class="text-sm font-medium whitespace-nowrap truncate transition-opacity duration-150"
+            :class="isExpanded ? 'opacity-100' : 'opacity-0 pointer-events-none'"
+          >
+            {{ item.label }}
+          </span>
         </span>
-        <Badge v-if="item.badge && item.badge > 0" :value="item.badge" severity="danger" size="small" />
-      </router-link>
-    </div>
 
-    <!-- Sidebar Footer: User Info & Logout -->
-    <div class="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50">
-      <div class="flex items-center justify-between px-1">
-        <div class="min-w-0">
-          <div class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-            {{ authStore.userDisplayName }}
-          </div>
-          <div class="text-[10px] uppercase font-bold tracking-wider" :class="roleColor">
-            {{ roleLabel }}
-          </div>
-        </div>
-        <Button
-          icon="pi pi-sign-out"
-          label="Выход"
-          text
-          size="small"
+        <Badge
+          v-if="isExpanded && item.badge && item.badge > 0"
+          :value="item.badge"
           severity="danger"
-          class="!text-xs shrink-0"
-          @click="authStore.logout()"
+          size="small"
+          class="shrink-0"
         />
+      </router-link>
+    </nav>
+
+    <!-- Bottom Footer: Theme (collapsed) + User Info & Logout -->
+    <div class="p-2 border-t border-slate-200/50 dark:border-slate-700/50 bg-white/20 dark:bg-slate-950/20 flex flex-col gap-1.5 shrink-0">
+      <!-- Compact theme toggle icon when rail is collapsed -->
+      <button
+        v-if="!isExpanded"
+        type="button"
+        class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-amber-500 dark:hover:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+        :title="themeStore.isDark ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'"
+        @click="themeStore.toggleTheme"
+      >
+        <i :class="themeStore.isDark ? 'pi pi-sun text-xs' : 'pi pi-moon text-xs'"></i>
+      </button>
+
+      <!-- User Row / Compact Logout -->
+      <div class="flex items-center justify-between gap-2 min-w-0">
+        <button
+          v-if="!isExpanded"
+          type="button"
+          class="w-8 h-8 rounded-lg flex items-center justify-center text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
+          :title="`Выйти (${authStore.userDisplayName})`"
+          @click="authStore.logout()"
+        >
+          <i class="pi pi-sign-out text-xs"></i>
+        </button>
+
+        <template v-else>
+          <div class="flex items-center gap-2.5 min-w-0 pl-0.5">
+            <div class="w-8 h-8 rounded-lg bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center font-bold text-xs shrink-0 uppercase">
+              {{ userInitial }}
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                {{ authStore.userDisplayName }}
+              </div>
+              <div class="text-[10px] uppercase font-bold tracking-wider truncate" :class="roleColor">
+                {{ roleLabel }}
+              </div>
+            </div>
+          </div>
+          <Button
+            icon="pi pi-sign-out"
+            text
+            rounded
+            size="small"
+            severity="danger"
+            title="Выйти из системы"
+            class="shrink-0"
+            @click="authStore.logout()"
+          />
+        </template>
       </div>
     </div>
-  </Drawer>
+  </aside>
 
-  <!-- Floating Right Arrow & Quick Tools Panel (Quick AnyDesk, Password Generator, Agent Status) -->
+  <!-- Floating Right Curtain & Quick Tools Panel (Quick AnyDesk, Password Generator, Agent Status) -->
   <QuickToolsWidget />
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Badge from 'primevue/badge'
 import Button from 'primevue/button'
-import Drawer from 'primevue/drawer'
 import { useAuthStore } from '../stores/auth'
 import { useThemeStore } from '../stores/theme'
 import { usersApi } from '../api/users'
@@ -129,8 +172,63 @@ const route = useRoute()
 const authStore = useAuthStore()
 const themeStore = useThemeStore()
 
-const sidebarVisible = ref(false)
+const sidebarRef = ref(null)
+const isExpanded = ref(false)
 const pendingCount = ref(0)
+let openTimer = null
+let closeTimer = null
+
+const clearTimers = () => {
+  if (openTimer) {
+    clearTimeout(openTimer)
+    openTimer = null
+  }
+  if (closeTimer) {
+    clearTimeout(closeTimer)
+    closeTimer = null
+  }
+}
+
+const onSidebarEnter = () => {
+  clearTimers()
+  if (!isExpanded.value) {
+    openTimer = setTimeout(() => {
+      isExpanded.value = true
+    }, 250)
+  }
+}
+
+const onSidebarLeave = () => {
+  clearTimers()
+  closeTimer = setTimeout(() => {
+    isExpanded.value = false
+  }, 180)
+}
+
+const onHeaderClick = () => {
+  clearTimers()
+  isExpanded.value = !isExpanded.value
+}
+
+const onNavClick = () => {
+  clearTimers()
+  isExpanded.value = false
+}
+
+const handleClickOutside = (e) => {
+  if (!isExpanded.value) return
+  if (sidebarRef.value && !sidebarRef.value.contains(e.target)) {
+    clearTimers()
+    isExpanded.value = false
+  }
+}
+
+const handleKeydown = (e) => {
+  if (e.key === 'Escape' && isExpanded.value) {
+    clearTimers()
+    isExpanded.value = false
+  }
+}
 
 const navItems = computed(() => {
   const items = [
@@ -191,7 +289,13 @@ const isRouteActive = (path) => {
 }
 
 watch(() => route.path, () => {
-  sidebarVisible.value = false
+  clearTimers()
+  isExpanded.value = false
+})
+
+const userInitial = computed(() => {
+  const name = (authStore.userDisplayName || 'U').trim()
+  return name.charAt(0).toUpperCase() || 'U'
 })
 
 const roleLabel = computed(() => {
@@ -207,6 +311,8 @@ const roleColor = computed(() => {
 })
 
 onMounted(async () => {
+  window.addEventListener('click', handleClickOutside)
+  window.addEventListener('keydown', handleKeydown)
   if (authStore.isSuperAdmin) {
     try {
       const res = await usersApi.getUsers({ registration_status: 'PENDING' })
@@ -215,5 +321,11 @@ onMounted(async () => {
       // Ignore
     }
   }
+})
+
+onUnmounted(() => {
+  clearTimers()
+  window.removeEventListener('click', handleClickOutside)
+  window.removeEventListener('keydown', handleKeydown)
 })
 </script>
