@@ -12,7 +12,7 @@
       class="mt-2 flex flex-col items-center justify-center gap-1.5 w-8 py-3 rounded-l-xl bg-white/50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:w-9 border border-r-0 border-slate-200/60 dark:border-slate-700/50 shadow-lg backdrop-blur-lg transition-all cursor-pointer quick-arrow-nudge group"
       title="Быстрый AnyDesk, генератор паролей и статус агента"
       aria-label="Открыть панель быстрого AnyDesk и инструментов"
-      @click="openPanel({ focusInput: true })"
+      @click="openPanel"
     >
       <span
         class="w-2 h-2 rounded-full transition"
@@ -92,7 +92,6 @@
                   class="w-full text-xs font-mono !pr-7"
                   autocomplete="off"
                   @focus="onQuickAnydeskFocus"
-                  @blur="onQuickAnydeskBlur"
                   @input="onQuickAnydeskInput"
                   @keydown.down.stop.prevent="navigateHistory(1)"
                   @keydown.up.stop.prevent="navigateHistory(-1)"
@@ -240,7 +239,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import IconField from 'primevue/iconfield'
@@ -261,9 +260,7 @@ const quickAnydeskInputRef = ref(null)
 const panelOpen = ref(false)
 const showPassGen = ref(false)
 const isHoveringWidget = ref(false)
-const isInputFocused = ref(false)
 let hoverOpenTimer = null
-let hoverCloseTimer = null
 
 const quickAnydeskId = ref('')
 const showQuickAnydeskModal = ref(false)
@@ -279,41 +276,34 @@ const clearHoverTimers = () => {
     clearTimeout(hoverOpenTimer)
     hoverOpenTimer = null
   }
-  if (hoverCloseTimer) {
-    clearTimeout(hoverCloseTimer)
-    hoverCloseTimer = null
+}
+
+const focusAnydeskInput = () => {
+  const el = quickAnydeskInputRef.value?.$el || quickAnydeskInputRef.value
+  if (el && typeof el.focus === 'function') {
+    el.focus()
   }
 }
 
-const openPanel = async ({ focusInput = false } = {}) => {
+const openPanel = async () => {
   clearHoverTimers()
   panelOpen.value = true
   if (quickHistoryList.value.length === 0) {
     loadQuickHistory()
   }
-  if (focusInput) {
-    await nextTick()
-    const el = quickAnydeskInputRef.value?.$el || quickAnydeskInputRef.value
-    if (el && typeof el.focus === 'function') {
-      el.focus()
+  await nextTick()
+  focusAnydeskInput()
+  requestAnimationFrame(() => {
+    if (panelOpen.value) {
+      focusAnydeskInput()
     }
-  }
+  })
 }
 
 const closePanel = () => {
   clearHoverTimers()
   panelOpen.value = false
-  isInputFocused.value = false
   highlightedHistoryIndex.value = -1
-}
-
-const scheduleAutoClose = (delay = 220) => {
-  clearHoverTimers()
-  hoverCloseTimer = setTimeout(() => {
-    if (!isHoveringWidget.value && !isInputFocused.value && !showPassGen.value && !showQuickAnydeskModal.value) {
-      closePanel()
-    }
-  }, delay)
 }
 
 const onWidgetEnter = () => {
@@ -322,7 +312,7 @@ const onWidgetEnter = () => {
   if (!panelOpen.value) {
     hoverOpenTimer = setTimeout(() => {
       if (isHoveringWidget.value && !panelOpen.value) {
-        openPanel({ focusInput: false })
+        openPanel()
       }
     }, 250)
   }
@@ -330,10 +320,8 @@ const onWidgetEnter = () => {
 
 const onWidgetLeave = () => {
   isHoveringWidget.value = false
+  // Cancel pending hover-open if cursor left early, but keep panel open once visible
   clearHoverTimers()
-  if (panelOpen.value) {
-    scheduleAutoClose(220)
-  }
 }
 
 const copyToClipboard = async (text) => {
@@ -403,7 +391,6 @@ const filteredHistory = computed(() => {
 })
 
 const onQuickAnydeskFocus = () => {
-  isInputFocused.value = true
   clearHoverTimers()
   if (quickHistoryList.value.length === 0) {
     loadQuickHistory()
@@ -411,13 +398,6 @@ const onQuickAnydeskFocus = () => {
   highlightedHistoryIndex.value = -1
   if (quickAnydeskId.value.trim().length >= 2) {
     searchDbStations(quickAnydeskId.value)
-  }
-}
-
-const onQuickAnydeskBlur = () => {
-  isInputFocused.value = false
-  if (!isHoveringWidget.value) {
-    scheduleAutoClose(220)
   }
 }
 
@@ -625,12 +605,6 @@ const handleKeydown = (e) => {
     closePanel()
   }
 }
-
-watch([showPassGen, showQuickAnydeskModal], ([passOpen, adOpen]) => {
-  if (!passOpen && !adOpen && panelOpen.value && !isHoveringWidget.value && !isInputFocused.value) {
-    scheduleAutoClose(200)
-  }
-})
 
 onMounted(() => {
   window.addEventListener('click', handleClickOutside)
