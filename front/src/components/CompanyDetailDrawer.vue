@@ -744,7 +744,13 @@
 
         <div>
           <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Сервер / IP</label>
-          <InputText v-model="editForm.server_name" class="w-full font-mono text-sm" />
+          <InputText
+            v-model="editForm.server_name"
+            placeholder="Например: doner-king-cc.iiko.it или ссылка https://..."
+            class="w-full font-mono text-sm"
+            @blur="editForm.server_name = extractServerHost(editForm.server_name)"
+            @paste="onServerNamePaste"
+          />
         </div>
 
         <div>
@@ -1404,7 +1410,7 @@ import AnydeskVersionSelectModal from './AnydeskVersionSelectModal.vue'
 import CompanyLicenseDialog from './CompanyLicenseDialog.vue'
 import WebkassaRegisterModal from './WebkassaRegisterModal.vue'
 import TechAccessModal from './TechAccessModal.vue'
-import { buildClearbatUrl, buildLicenseUrl, getPartnersPortalUrl, extractPartnersPortalId } from '../utils/techAccess'
+import { buildClearbatUrl, buildLicenseUrl, getPartnersPortalUrl, extractPartnersPortalId, extractServerHost } from '../utils/techAccess'
 import { webkassaApi } from '../api/webkassa'
 import {
   getDaysRemaining,
@@ -2142,7 +2148,8 @@ const startCopy = async () => {
     server_name: '',
     crm_id: '',
     cabinet_name: '',
-    iiko_web_address: '',
+    // Для заведений внутри сети (Chain) сохраняем общий адрес iikoWeb
+    iiko_web_address: orig.parent_chain ? (orig.iiko_web_address || '') : '',
 
     // ИТС настройки
     is_its: orig.helpdesk_its === 'Да',
@@ -2237,6 +2244,7 @@ const saveEdit = async () => {
 
     const payload = {
       ...cleanData,
+      server_name: extractServerHost(editForm.value.server_name),
       pp_id: extractPartnersPortalId(editForm.value.pp_id),
       cabinet_name: editForm.value.cabinet_name || '',
       helpdesk_its: editForm.value.is_its ? 'Да' : 'Нет',
@@ -2298,6 +2306,12 @@ const showTechAccessModal = ref(false)
 const techAccessActionType = ref('backoffice')
 const techAccessFromForm = ref(false)
 
+const onServerNamePaste = () => {
+  setTimeout(() => {
+    editForm.value.server_name = extractServerHost(editForm.value.server_name)
+  }, 0)
+}
+
 const techAccessCompany = computed(() => {
   if (techAccessFromForm.value) {
     return {
@@ -2306,7 +2320,7 @@ const techAccessCompany = computed(() => {
       licence_type: editForm.value.licence_type || '',
       uid: editForm.value.uid?.trim() || '',
       pp_id: extractPartnersPortalId(editForm.value.pp_id),
-      server_name: editForm.value.server_name?.trim() || '',
+      server_name: extractServerHost(editForm.value.server_name),
       port_number: editForm.value.port_number?.trim() || '443',
       status: editForm.value.status,
     }
@@ -2315,7 +2329,8 @@ const techAccessCompany = computed(() => {
 })
 
 const handleOpenFormTechAccess = () => {
-  const serverName = (editForm.value.server_name || '').trim()
+  const serverName = extractServerHost(editForm.value.server_name)
+  editForm.value.server_name = serverName
   if (!serverName) {
     toast.add({
       severity: 'warn',

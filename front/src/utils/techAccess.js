@@ -15,6 +15,43 @@ export const extractPartnersPortalId = (raw) => {
 }
 
 /**
+ * Extracts clean hostname or IP from a pasted URL or server string.
+ * Examples:
+ *  - "https://doner-king-cc.iiko.it/resto/" -> "doner-king-cc.iiko.it"
+ *  - "http://185.12.34.56:8080/resto/service" -> "185.12.34.56"
+ *  - "doner-king-cc.iiko.it/resto/" -> "doner-king-cc.iiko.it"
+ *  - "192.168.1.10" -> "192.168.1.10"
+ */
+export const extractServerHost = (raw) => {
+  const str = String(raw || '').trim()
+  if (!str) return ''
+
+  // Strip protocol (http://, https://, etc.) or leading //
+  const withoutProtocol = str
+    .replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '')
+    .replace(/^\/\//, '')
+
+  // Keep authority part before path/query/hash
+  const pathIdx = withoutProtocol.search(/[/?#]/)
+  let authority = pathIdx !== -1 ? withoutProtocol.slice(0, pathIdx) : withoutProtocol
+
+  // Strip userinfo (user:pass@host) if present
+  if (authority.includes('@')) {
+    authority = authority.slice(authority.lastIndexOf('@') + 1)
+  }
+
+  // Strip trailing :port for regular hostnames / IPv4
+  if (!authority.startsWith('[')) {
+    const colonIdx = authority.indexOf(':')
+    if (colonIdx !== -1) {
+      authority = authority.slice(0, colonIdx)
+    }
+  }
+
+  return authority.trim()
+}
+
+/**
  * Returns direct client card URL on Partners Portal when ppId is present,
  * or falls back to the general clients list URL.
  */

@@ -27,6 +27,7 @@
     <Transition name="quick-panel-slide">
       <div
         v-if="panelOpen"
+        data-quick-tools-panel="true"
         class="w-[370px] max-w-[calc(100vw-1rem)] bg-white/50 dark:bg-slate-900/50 backdrop-blur-lg rounded-l-2xl shadow-2xl border border-r-0 border-slate-200/60 dark:border-slate-700/50 overflow-hidden flex flex-col"
       >
         <!-- Top Row: Password Generator Icon, Agent Status & Close Button -->

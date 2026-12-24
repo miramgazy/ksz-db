@@ -176,6 +176,9 @@
 
   <!-- Floating Right Curtain & Quick Tools Panel (Quick AnyDesk, Password Generator, Agent Status) -->
   <QuickToolsWidget />
+
+  <!-- Floating Right-Edge Table Scroll Controls (Top / Bottom) -->
+  <TableScrollRail />
 </template>
 
 <script setup>
@@ -187,6 +190,7 @@ import { useAuthStore } from '../stores/auth'
 import { useThemeStore } from '../stores/theme'
 import { usersApi } from '../api/users'
 import QuickToolsWidget from './QuickToolsWidget.vue'
+import TableScrollRail from './TableScrollRail.vue'
 
 const route = useRoute()
 const authStore = useAuthStore()
