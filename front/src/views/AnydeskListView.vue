@@ -106,10 +106,20 @@
             </template>
           </Column>
 
-          <!-- 3. Workstation Description -->
+          <!-- 3. Workstation Description (click to edit / reassign when allowed) -->
           <Column field="description" header="Рабочее место" style="min-width: 180px">
             <template #body="{ data }">
-              <div class="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200 text-sm">
+              <button
+                v-if="authStore.canEdit"
+                type="button"
+                class="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:underline transition cursor-pointer text-sm text-left group"
+                title="Редактировать рабочее место / переназначить заведение"
+                @click="openEditStation(data)"
+              >
+                <i class="pi pi-desktop text-xs text-slate-400 dark:text-slate-500 group-hover:text-blue-500 dark:group-hover:text-blue-400 shrink-0 transition-colors"></i>
+                <span>{{ data.description || 'Рабочее место' }}</span>
+              </button>
+              <div v-else class="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200 text-sm">
                 <i class="pi pi-desktop text-xs text-slate-400 dark:text-slate-500 shrink-0"></i>
                 <span>{{ data.description || 'Рабочее место' }}</span>
               </div>
@@ -157,16 +167,6 @@
                   rounded
                   @click="openVersionSelect(data)"
                   title="Выбрать профиль AnyDesk"
-                />
-                <Button
-                  v-if="authStore.canEdit"
-                  icon="pi pi-pencil"
-                  size="small"
-                  severity="secondary"
-                  text
-                  rounded
-                  @click="openEditStation(data)"
-                  title="Редактировать рабочее место"
                 />
                 <Button
                   v-if="authStore.canEdit"
