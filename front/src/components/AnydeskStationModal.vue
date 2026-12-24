@@ -293,6 +293,14 @@ const isCompanyChanged = computed(() => {
   return String(form.value.company) !== String(initialCompany.value.id)
 })
 
+const clearCompanySearch = () => {
+  clearTimeout(companySearchTimeout)
+  companySearchQuery.value = ''
+  companyResults.value = []
+  companySearchDone.value = false
+  searchingCompanies.value = false
+}
+
 const syncFormFromProps = () => {
   clearCompanySearch()
   const st = props.station
@@ -333,14 +341,6 @@ const syncFormFromProps = () => {
 watch(() => props.station, () => {
   syncFormFromProps()
 }, { immediate: true })
-
-const clearCompanySearch = () => {
-  clearTimeout(companySearchTimeout)
-  companySearchQuery.value = ''
-  companyResults.value = []
-  companySearchDone.value = false
-  searchingCompanies.value = false
-}
 
 const onSearchCompanies = () => {
   clearTimeout(companySearchTimeout)
