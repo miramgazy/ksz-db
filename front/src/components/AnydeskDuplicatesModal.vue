@@ -75,6 +75,16 @@
         <p class="text-xs">Поиск дубликатов AnyDesk...</p>
       </div>
 
+      <!-- Error State -->
+      <div
+        v-else-if="loadError"
+        class="py-8 px-4 text-center flex flex-col items-center gap-2 text-rose-600 dark:text-rose-400"
+      >
+        <i class="pi pi-exclamation-triangle text-2xl"></i>
+        <div class="font-semibold text-sm">Не удалось загрузить дубликаты</div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 m-0">{{ loadError }}</p>
+      </div>
+
       <!-- Empty State (no duplicates) -->
       <div
         v-else-if="!loading && groups.length === 0"
@@ -97,8 +107,8 @@
         По запросу «{{ searchQuery }}» дубликатов не найдено.
       </div>
 
-      <!-- Duplicate Groups List -->
-      <div v-else class="flex flex-col gap-3 max-h-[62vh] overflow-y-auto pr-1">
+      <!-- Duplicate Groups List (block scroll container so cards never flex-shrink to 0px) -->
+      <div v-else class="space-y-3 max-h-[62vh] overflow-y-auto pr-1">
         <div
           v-for="group in filteredGroups"
           :key="group.normalized_id"
@@ -243,6 +253,7 @@ const visible = computed({
 })
 
 const loading = ref(false)
+const loadError = ref('')
 const deletingId = ref(null)
 const groups = ref([])
 const searchQuery = ref('')
@@ -283,10 +294,12 @@ const formatDate = (iso) => {
 
 const loadDuplicates = async () => {
   loading.value = true
+  loadError.value = ''
   try {
     const res = await anydeskApi.getDuplicates()
     groups.value = res.data?.groups || []
   } catch (err) {
+    loadError.value = err.response?.data?.detail || err.message || 'Ошибка сервера'
     toast.add({
       severity: 'error',
       summary: 'Ошибка',

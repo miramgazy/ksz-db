@@ -13,11 +13,13 @@ class Command(BaseCommand):
         max_attempts = 30
         while not db_conn and attempts < max_attempts:
             try:
-                db_conn = connections['default']
-                db_conn.cursor()
+                conn = connections['default']
+                conn.cursor()
+                db_conn = conn
                 self.stdout.write(self.style.SUCCESS('Database is ready and accepting connections!'))
                 return
             except OperationalError:
+                db_conn = None
                 attempts += 1
                 self.stdout.write(f'Database unavailable, waiting 1 second... (attempt {attempts}/{max_attempts})')
                 time.sleep(1)
