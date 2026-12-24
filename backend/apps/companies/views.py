@@ -1297,6 +1297,72 @@ class AnydeskStationViewSet(viewsets.ModelViewSet):
                 )
         return qs
 
+    @action(detail=False, methods=['get'], url_path='duplicates', permission_classes=[permissions.IsAuthenticated])
+    def duplicates(self, request):
+        """
+        Returns groups of AnydeskStation records that share the same normalized AnyDesk ID
+        (ignoring spaces) so admins/managers can review and remove duplicates.
+        """
+        import re
+        from collections import defaultdict
+
+        groups_map = defaultdict(list)
+        stations = AnydeskStation.objects.select_related('company').order_by('id')
+
+        for st in stations:
+            raw_id = (st.anydesk_id or '').strip()
+            norm_id = re.sub(r'\s+', '', raw_id).lower()
+            if not norm_id:
+                continue
+            groups_map[norm_id].append(st)
+
+        duplicate_groups = []
+        total_records = 0
+        for norm_id, items in groups_map.items():
+            if len(items) < 2:
+                continue
+            total_records += len(items)
+            # Order stations inside group: active companies first, then newest updated_at
+            items_sorted = sorted(
+                items,
+                key=lambda s: (
+                    not (s.company.status if s.company else False),
+                    -(s.updated_at.timestamp() if s.updated_at else 0),
+                    s.id,
+                )
+            )
+            duplicate_groups.append({
+                'normalized_id': norm_id,
+                'display_id': items_sorted[0].anydesk_id or norm_id,
+                'count': len(items_sorted),
+                'stations': [
+                    {
+                        'id': s.id,
+                        'anydesk_id': s.anydesk_id,
+                        'description': s.description,
+                        'any_pass': s.any_pass,
+                        'has_password': bool((s.any_pass or '').strip()),
+                        'company': s.company_id,
+                        'company_place_name': s.company.place_name if s.company else '',
+                        'company_city': s.company.city if s.company else '',
+                        'company_department': s.company.department if s.company else '',
+                        'company_software_type': s.company.software_type if s.company else 'IIKO',
+                        'company_status': s.company.status if s.company else False,
+                        'created_at': s.created_at,
+                        'updated_at': s.updated_at,
+                    }
+                    for s in items_sorted
+                ],
+            })
+
+        duplicate_groups.sort(key=lambda g: (-g['count'], g['display_id']))
+
+        return Response({
+            'total_groups': len(duplicate_groups),
+            'total_records': total_records,
+            'groups': duplicate_groups,
+        })
+
 
 class IikoDistributionViewSet(viewsets.ModelViewSet):
     """

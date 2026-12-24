@@ -18,7 +18,7 @@
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Единая база удаленных рабочих мест инженеров по всем заведениям</p>
         </div>
 
-        <div class="flex items-center gap-3 w-full sm:w-auto">
+        <div class="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
           <!-- Search Bar -->
           <div class="w-full sm:w-72">
             <IconField iconPosition="left">
@@ -31,6 +31,18 @@
               />
             </IconField>
           </div>
+
+          <!-- Duplicates Check Button -->
+          <Button
+            :label="duplicatesCount > 0 ? `Дубликаты AnyDesk (${duplicatesCount})` : 'Дубликаты AnyDesk'"
+            icon="pi pi-copy"
+            :severity="duplicatesCount > 0 ? 'warn' : 'secondary'"
+            outlined
+            size="small"
+            class="whitespace-nowrap"
+            title="Показать и очистить повторяющиеся AnyDesk ID"
+            @click="showDuplicatesModal = true"
+          />
 
           <!-- Manage AnyDesk Profiles Button -->
           <Button
@@ -279,12 +291,22 @@
       @updated="onManagementUpdated"
     />
 
-    <!-- Edit Station Modal -->
+    <!-- Edit Station Modal (with establishment reassignment) -->
     <AnydeskStationModal
       v-model="showEditStationModal"
       :company-id="selectedStationToEdit?.company"
       :station="selectedStationToEdit"
-      @saved="loadStations"
+      :allow-company-change="true"
+      @saved="onStationSaved"
+    />
+
+    <!-- Duplicate AnyDesk Modal -->
+    <AnydeskDuplicatesModal
+      ref="duplicatesModalRef"
+      v-model="showDuplicatesModal"
+      @changed="onDuplicatesChanged"
+      @open-company="openCompany"
+      @edit-station="openEditStation"
     />
   </div>
 </template>
@@ -310,6 +332,7 @@ import CompanyDetailDrawer from '../components/CompanyDetailDrawer.vue'
 import AnydeskVersionSelectModal from '../components/AnydeskVersionSelectModal.vue'
 import AnydeskVersionManagementModal from '../components/AnydeskVersionManagementModal.vue'
 import AnydeskStationModal from '../components/AnydeskStationModal.vue'
+import AnydeskDuplicatesModal from '../components/AnydeskDuplicatesModal.vue'
 
 const toast = useToast()
 const confirm = useConfirm()
@@ -370,6 +393,9 @@ const selectedStationForLaunch = ref(null)
 
 const showEditStationModal = ref(false)
 const selectedStationToEdit = ref(null)
+const showDuplicatesModal = ref(false)
+const duplicatesModalRef = ref(null)
+const duplicatesCount = ref(0)
 
 const onPageSizeChange = () => {
   currentPage.value = 1
@@ -452,11 +478,38 @@ const deleteStation = (station) => {
         await anydeskApi.deleteAnydeskStation(station.id)
         toast.add({ severity: 'success', summary: 'Успешно', detail: 'Рабочее место удалено', life: 2500 })
         loadStations()
+        loadDuplicatesCount()
       } catch (err) {
         toast.add({ severity: 'error', summary: 'Ошибка удаления', detail: err.message, life: 3000 })
       }
     },
   })
+}
+
+const loadDuplicatesCount = async () => {
+  try {
+    const res = await anydeskApi.getDuplicates()
+    duplicatesCount.value = res.data?.total_groups || 0
+  } catch (e) {
+    // Ignore
+  }
+}
+
+const onStationSaved = () => {
+  loadStations()
+  loadDuplicatesCount()
+  if (showDuplicatesModal.value && duplicatesModalRef.value) {
+    duplicatesModalRef.value.loadDuplicates()
+  }
+}
+
+const onDuplicatesChanged = (payload) => {
+  if (payload && typeof payload.totalGroups === 'number') {
+    duplicatesCount.value = payload.totalGroups
+  } else {
+    loadDuplicatesCount()
+  }
+  loadStations()
 }
 
 const onManagementUpdated = () => {
@@ -465,6 +518,7 @@ const onManagementUpdated = () => {
 
 onMounted(() => {
   loadStations()
+  loadDuplicatesCount()
   companionStore.loadProfiles()
 })
 </script>

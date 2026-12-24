@@ -13,6 +13,9 @@ export const anydeskApi = {
   deleteAnydeskStation(id) {
     return client.delete(`/anydesk/${id}/`)
   },
+  getDuplicates() {
+    return client.get('/anydesk/duplicates/')
+  },
   getQuickHistory(params = {}) {
     return client.get('/anydesk/quick-history/', { params })
   },

@@ -268,11 +268,12 @@
       @updated="onManagementUpdated"
     />
 
-    <!-- Edit Station Modal -->
+    <!-- Edit Station Modal (with establishment reassignment) -->
     <AnydeskStationModal
       v-model="showEditStationModal"
       :company-id="selectedStationToEdit?.company"
       :station="selectedStationToEdit"
+      :allow-company-change="true"
       @saved="loadStations"
     />
   </Dialog>
