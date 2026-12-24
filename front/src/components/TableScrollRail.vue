@@ -23,6 +23,42 @@
         <i class="pi pi-arrow-up text-xs font-bold"></i>
       </button>
 
+      <!-- Scroll to Center of Table -->
+      <button
+        type="button"
+        class="w-[34px] h-[34px] rounded-full flex items-center justify-center border shadow-md backdrop-blur-md transition-all duration-200 cursor-pointer"
+        :class="isAtMiddle
+          ? 'bg-white/50 dark:bg-slate-900/50 border-slate-200/70 dark:border-slate-700/60 text-slate-300 dark:text-slate-600 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-800/80'
+          : 'bg-white/75 dark:bg-slate-900/75 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:bg-blue-600 hover:text-white hover:border-blue-600 dark:hover:bg-blue-500 dark:hover:border-blue-500 hover:shadow-lg hover:scale-105 active:scale-95'"
+        title="Прокрутить в середину списка"
+        aria-label="Прокрутить таблицу в середину"
+        @click="scrollToMiddle"
+      >
+        <svg
+          class="w-[15px] h-[15px]"
+          viewBox="0 0 24 24"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          <path
+            d="M7.5 7.2L12 2.7L16.5 7.2"
+            stroke="currentColor"
+            stroke-width="2.3"
+            stroke-linecap="butt"
+            stroke-linejoin="miter"
+          />
+          <circle cx="12" cy="12" r="2.35" fill="currentColor" />
+          <path
+            d="M7.5 16.8L12 21.3L16.5 16.8"
+            stroke="currentColor"
+            stroke-width="2.3"
+            stroke-linecap="butt"
+            stroke-linejoin="miter"
+          />
+        </svg>
+      </button>
+
       <!-- Scroll to Bottom of Table -->
       <button
         type="button"
@@ -47,10 +83,10 @@ import { useRoute } from 'vue-router'
 const route = useRoute()
 
 // Layout & ergonomic tuning constants
-const GROUP_HEIGHT = 74 // 34px + 6px gap + 34px
+const GROUP_HEIGHT = 114 // 3 * 34px buttons + 2 * 6px gaps
 const STRIP_WIDTH = 58 // Right-edge hover zone width (matches pr-10/pr-12 margin + slight lead-in)
 const QUICK_TOOLS_SAFE_BOTTOM = 136 // Keep cleanly below QuickToolsWidget trigger tab
-const DEADZONE_RADIUS = 46 // Freeze movement when cursor is near the buttons so clicking is effortless
+const DEADZONE_RADIUS = 66 // Freeze movement when cursor is near the 3 buttons so clicking is effortless
 const FOLLOW_SETTLE_DELAY_MS = 140 // Short settle delay after moving inside the right strip
 const FOLLOW_MAX_WAIT_MS = 230 // Smoothly keep up while gliding vertically along the strip
 const RETURN_TO_BOTTOM_DELAY_MS = 650 // Grace period before gliding back to bottom-right resting spot
@@ -61,6 +97,7 @@ const isVisible = ref(false)
 const isEngaged = ref(false)
 const isHoveringButtons = ref(false)
 const isAtTop = ref(true)
+const isAtMiddle = ref(false)
 const isAtBottom = ref(false)
 
 const minY = ref(180)
@@ -113,14 +150,20 @@ const updateScrollEdgeFlags = () => {
   if (activeMode === 'element' && activeScrollerEl) {
     const top = activeScrollerEl.scrollTop
     const maxScroll = Math.max(0, activeScrollerEl.scrollHeight - activeScrollerEl.clientHeight)
+    const mid = maxScroll / 2
+    const midTolerance = Math.max(24, maxScroll * 0.05)
     isAtTop.value = top <= 8
     isAtBottom.value = maxScroll - top <= 8
+    isAtMiddle.value = !isAtTop.value && !isAtBottom.value && maxScroll > 40 && Math.abs(top - mid) <= midTolerance
   } else if (activeMode === 'window') {
     const docEl = document.scrollingElement || document.documentElement
     const top = window.scrollY || docEl.scrollTop || 0
     const maxScroll = Math.max(0, docEl.scrollHeight - window.innerHeight)
+    const mid = maxScroll / 2
+    const midTolerance = Math.max(24, maxScroll * 0.05)
     isAtTop.value = top <= 8
     isAtBottom.value = maxScroll - top <= 8
+    isAtMiddle.value = !isAtTop.value && !isAtBottom.value && maxScroll > 40 && Math.abs(top - mid) <= midTolerance
   }
 }
 
@@ -375,6 +418,21 @@ const scrollToTop = () => {
     activeScrollerEl.scrollTo({ top: 0, behavior: 'smooth' })
   } else if (activeMode === 'window') {
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+}
+
+const scrollToMiddle = () => {
+  clickLockUntil = Date.now() + POST_CLICK_LOCK_MS
+  clearFollowTimers()
+  clearReturnTimer()
+
+  if (activeMode === 'element' && activeScrollerEl) {
+    const maxScroll = Math.max(0, activeScrollerEl.scrollHeight - activeScrollerEl.clientHeight)
+    activeScrollerEl.scrollTo({ top: Math.round(maxScroll / 2), behavior: 'smooth' })
+  } else if (activeMode === 'window') {
+    const docEl = document.scrollingElement || document.documentElement
+    const maxScroll = Math.max(0, Math.max(docEl.scrollHeight, document.body.scrollHeight) - window.innerHeight)
+    window.scrollTo({ top: Math.round(maxScroll / 2), behavior: 'smooth' })
   }
 }
 
