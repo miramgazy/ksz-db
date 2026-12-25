@@ -298,6 +298,65 @@ class CompanyViewSet(viewsets.ModelViewSet):
         }
         return context
 
+    def _build_chain_summary(self, chain_id):
+        from django.db.models import Q
+        from .license_parser import extract_front_count
+
+        try:
+            chain_pk = int(chain_id)
+        except (TypeError, ValueError):
+            return None
+
+        rows = list(
+            Company.objects.filter(Q(id=chain_pk) | Q(parent_chain_id=chain_pk)).values(
+                'id',
+                'status',
+                'node_type',
+                'software_type',
+                'server_status',
+                'server_checked_at',
+                'license_data',
+            )
+        )
+        total = len(rows)
+        active = sum(1 for r in rows if r['status'])
+        inactive = total - active
+        online_servers = sum(
+            1 for r in rows
+            if r.get('server_checked_at') is not None and (r.get('server_status') or '').lower() == 'online'
+        )
+        offline_servers = sum(
+            1 for r in rows
+            if r.get('server_checked_at') is not None and (r.get('server_status') or '').lower() == 'offline'
+        )
+        fronts_active = 0
+        fronts_total = 0
+        for r in rows:
+            if r.get('software_type') == Company.SoftwareType.IIKO:
+                cnt = extract_front_count(r.get('license_data'))
+                fronts_total += cnt
+                if r['status']:
+                    fronts_active += cnt
+
+        return {
+            'total': total,
+            'active': active,
+            'inactive': inactive,
+            'online_servers': online_servers,
+            'offline_servers': offline_servers,
+            'fronts_active': fronts_active,
+            'fronts_total': fronts_total,
+        }
+
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        chain_id = request.query_params.get('chain_id')
+        if chain_id and isinstance(response.data, dict):
+            summary = self._build_chain_summary(chain_id)
+            if summary is not None:
+                response.data['chain_summary'] = summary
+        return response
+
     @action(detail=False, methods=['get'])
     def chains(self, request):
         """

@@ -108,10 +108,10 @@
           </div>
         </div>
 
-        <!-- Filter Controls Row (5 Columns on desktop) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <!-- Filter Controls Row (Search, Chain, Node Type + Selected Chain Summary) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-[1.5fr_1.05fr_0.75fr_1.5fr] gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800 items-center">
           <!-- Search input with Reset Filters & Sorting button on the left -->
-          <div class="sm:col-span-2 md:col-span-2 lg:col-span-2 flex items-center gap-1.5">
+          <div class="sm:col-span-2 md:col-span-2 lg:col-span-1 flex items-center gap-1.5">
             <button
               type="button"
               class="self-stretch w-[34px] shrink-0 rounded-lg flex items-center justify-center border transition-all cursor-pointer"
@@ -156,7 +156,7 @@
               showClear
               filter
               class="w-full text-xs"
-              @change="onFilterChange"
+              @change="onChainFilterChange"
             />
           </div>
 
@@ -174,18 +174,73 @@
             />
           </div>
 
-          <!-- Status filter (Активный / Неактивный) -->
-          <div>
-            <Select
-              v-model="selectedStatus"
-              :options="statusOptions"
-              optionLabel="label"
-              optionValue="value"
-              placeholder="Все статусы"
-              showClear
-              class="w-full text-xs"
-              @change="onFilterChange"
-            />
+          <!-- Selected Chain Live Metrics (replaces moved Status filter) -->
+          <div class="sm:col-span-2 md:col-span-3 lg:col-span-1">
+            <div
+              v-if="selectedChain"
+              class="min-h-[34px] px-2.5 py-1 rounded-lg bg-indigo-50/75 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/70 flex items-center justify-between gap-2 flex-wrap text-xs"
+            >
+              <template v-if="chainSummary">
+                <!-- Available (Online) Servers -->
+                <div
+                  class="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 cursor-help"
+                  :title="`Доступных серверов (online): ${chainSummary.online_servers} • Недоступно: ${chainSummary.offline_servers} • Всего узлов в сети: ${chainSummary.total}`"
+                >
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0 shadow-[0_0_5px_rgba(16,185,129,0.65)]"></span>
+                  <span class="text-[11px] text-slate-600 dark:text-slate-300">Серв.:</span>
+                  <strong class="font-mono font-bold text-emerald-700 dark:text-emerald-300">{{ chainSummary.online_servers }}</strong>
+                </div>
+
+                <span class="text-indigo-200 dark:text-indigo-800 select-none">|</span>
+
+                <!-- Fronts Count (RMS Front Fast Food) -->
+                <div
+                  class="inline-flex items-center gap-1 text-blue-700 dark:text-blue-300 cursor-help"
+                  :title="chainSummary.fronts_total > chainSummary.fronts_active
+                    ? `Количество фронтов (RMS Front Fast Food) у активных заведений: ${chainSummary.fronts_active} (всего с неактивными: ${chainSummary.fronts_total})`
+                    : `Количество фронтов (RMS Front Fast Food) в сети: ${chainSummary.fronts_active}`"
+                >
+                  <i class="pi pi-desktop text-[11px] text-blue-600 dark:text-blue-400"></i>
+                  <span class="text-[11px] text-slate-600 dark:text-slate-300">Фронты:</span>
+                  <strong class="font-mono font-bold text-blue-700 dark:text-blue-300">{{ chainSummary.fronts_active }}</strong>
+                </div>
+
+                <span class="text-indigo-200 dark:text-indigo-800 select-none">|</span>
+
+                <!-- Active / Inactive Establishments in Chain -->
+                <div class="inline-flex items-center gap-2">
+                  <span
+                    class="inline-flex items-center gap-1 cursor-help"
+                    :title="`Активных заведений в выбранной сети: ${chainSummary.active}`"
+                  >
+                    <i class="pi pi-check-circle text-[11px] text-emerald-600 dark:text-emerald-400"></i>
+                    <span class="text-[11px] text-slate-600 dark:text-slate-300">Акт.:</span>
+                    <strong class="font-mono font-bold text-emerald-700 dark:text-emerald-300">{{ chainSummary.active }}</strong>
+                  </span>
+                  <span
+                    class="inline-flex items-center gap-1 cursor-help"
+                    :title="`Неактивных заведений в выбранной сети: ${chainSummary.inactive}`"
+                  >
+                    <i class="pi pi-times-circle text-[11px] text-rose-500 dark:text-rose-400"></i>
+                    <span class="text-[11px] text-slate-600 dark:text-slate-300">Неакт.:</span>
+                    <strong class="font-mono font-bold text-rose-600 dark:text-rose-400">{{ chainSummary.inactive }}</strong>
+                  </span>
+                </div>
+              </template>
+              <div v-else class="flex items-center gap-1.5 text-[11px] text-indigo-500 dark:text-indigo-400">
+                <i class="pi pi-spin pi-spinner text-xs"></i>
+                <span>Загрузка сводки сети...</span>
+              </div>
+            </div>
+
+            <div
+              v-else
+              class="min-h-[34px] px-3 py-1 rounded-lg bg-slate-50/80 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700/70 flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500 select-none"
+              title="Выберите сеть в фильтре слева, чтобы увидеть количество доступных серверов, фронтов, активных и неактивных заведений"
+            >
+              <i class="pi pi-sitemap text-[11px] shrink-0 opacity-70"></i>
+              <span class="truncate">Выберите сеть — сводка по серверам, фронтам и статусам</span>
+            </div>
           </div>
         </div>
 
@@ -213,9 +268,9 @@
           />
         </div>
 
-        <!-- Active Column Filters Banner (City, Versions, Licence Type, License Status, Department, Server Status) -->
+        <!-- Active Column Filters Banner (City, Versions, Licence Type, License Status, Department, Server Status, Status) -->
         <div
-          v-if="selectedCities.length > 0 || selectedVersions.length > 0 || selectedLicenceTypes.length > 0 || selectedLicenseStatuses.length > 0 || selectedDepartments.length > 0 || selectedServerStatuses.length > 0"
+          v-if="selectedCities.length > 0 || selectedVersions.length > 0 || selectedLicenceTypes.length > 0 || selectedLicenseStatuses.length > 0 || selectedDepartments.length > 0 || selectedServerStatuses.length > 0 || (selectedStatus !== null && selectedStatus !== undefined && selectedStatus !== '')"
           class="mt-3 flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
         >
           <span class="text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-1">
@@ -314,6 +369,25 @@
               class="hover:text-emerald-950 dark:hover:text-white cursor-pointer ml-0.5"
               title="Сбросить фильтр состояния сервера"
               @click="clearServerStatusFilter"
+            >
+              <i class="pi pi-times text-[10px]"></i>
+            </button>
+          </span>
+
+          <!-- Status Column Filter Tag -->
+          <span
+            v-if="selectedStatus !== null && selectedStatus !== undefined && selectedStatus !== ''"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-medium"
+            :class="selectedStatus === 'true'
+              ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+              : 'bg-rose-50 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800'"
+          >
+            <span>Статус: <strong>{{ selectedStatus === 'true' ? 'Активный' : 'Неактивный' }}</strong></span>
+            <button
+              type="button"
+              class="hover:opacity-75 cursor-pointer ml-0.5"
+              title="Сбросить фильтр статуса"
+              @click="clearStatusFilter"
             >
               <i class="pi pi-times text-[10px]"></i>
             </button>
@@ -732,8 +806,35 @@
             </template>
           </Column>
 
-          <!-- Status: Активный / Неактивный (No ИСТИНА/ЛОЖЬ) -->
-          <Column field="status" header="Статус" :sortable="true" style="min-width: 95px">
+          <!-- Status: Активный / Неактивный with Column Header Filter -->
+          <Column field="status" :sortable="true" style="min-width: 115px">
+            <template #header>
+              <div class="flex items-center justify-between gap-1.5 w-full" @click.stop>
+                <span class="font-bold text-slate-700 dark:text-slate-200">Статус</span>
+                <button
+                  type="button"
+                  class="relative w-6 h-6 rounded flex items-center justify-center transition cursor-pointer shrink-0"
+                  :class="selectedStatus === 'true'
+                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-700 shadow-2xs'
+                    : selectedStatus === 'false'
+                      ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 font-bold border border-rose-300 dark:border-rose-700 shadow-2xs'
+                      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                  :title="selectedStatus === 'true'
+                    ? 'Фильтр статуса: Активный'
+                    : selectedStatus === 'false'
+                      ? 'Фильтр статуса: Неактивный'
+                      : 'Фильтр по статусу'"
+                  @click.stop="toggleStatusPopover"
+                >
+                  <i class="pi pi-filter text-[11px]"></i>
+                  <span
+                    v-if="selectedStatus !== null && selectedStatus !== undefined && selectedStatus !== ''"
+                    class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-slate-900"
+                    :class="selectedStatus === 'true' ? 'bg-emerald-500' : 'bg-rose-500'"
+                  ></span>
+                </button>
+              </div>
+            </template>
             <template #body="{ data }">
               <div :title="getStatusTooltip(data)" class="inline-block">
                 <Tag
@@ -1391,6 +1492,73 @@
         </div>
       </div>
     </Popover>
+
+    <!-- Column Header Filter: Status Popover -->
+    <Popover ref="statusPopover">
+      <div class="w-56 p-2 flex flex-col gap-1.5 text-xs">
+        <div class="flex items-center justify-between pb-1.5 border-b border-slate-100 dark:border-slate-800">
+          <span class="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+            <i class="pi pi-check-circle text-emerald-600 dark:text-emerald-400 text-xs"></i>
+            Статус заведения
+          </span>
+          <button
+            v-if="selectedStatus !== null && selectedStatus !== undefined && selectedStatus !== ''"
+            type="button"
+            class="text-[11px] text-rose-500 hover:text-rose-700 dark:hover:text-rose-400 cursor-pointer font-medium"
+            @click="clearStatusFilter"
+          >
+            Сбросить
+          </button>
+        </div>
+
+        <div class="flex flex-col gap-1 pt-0.5">
+          <button
+            type="button"
+            class="w-full flex items-center justify-between px-2 py-1.5 rounded-md transition cursor-pointer text-left"
+            :class="selectedStatus === null || selectedStatus === ''
+              ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold'
+              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
+            @click="selectStatusFilter(null)"
+          >
+            <span class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 inline-block shrink-0"></span>
+              <span>Все статусы</span>
+            </span>
+            <i v-if="selectedStatus === null || selectedStatus === ''" class="pi pi-check text-[11px] text-blue-600 dark:text-blue-400"></i>
+          </button>
+
+          <button
+            type="button"
+            class="w-full flex items-center justify-between px-2 py-1.5 rounded-md transition cursor-pointer text-left"
+            :class="selectedStatus === 'true'
+              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold'
+              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
+            @click="selectStatusFilter('true')"
+          >
+            <span class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block shrink-0"></span>
+              <span>Активный</span>
+            </span>
+            <i v-if="selectedStatus === 'true'" class="pi pi-check text-[11px] text-emerald-600 dark:text-emerald-400"></i>
+          </button>
+
+          <button
+            type="button"
+            class="w-full flex items-center justify-between px-2 py-1.5 rounded-md transition cursor-pointer text-left"
+            :class="selectedStatus === 'false'
+              ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-semibold'
+              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
+            @click="selectStatusFilter('false')"
+          >
+            <span class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block shrink-0"></span>
+              <span>Неактивный</span>
+            </span>
+            <i v-if="selectedStatus === 'false'" class="pi pi-check text-[11px] text-rose-600 dark:text-rose-400"></i>
+          </button>
+        </div>
+      </div>
+    </Popover>
   </div>
 </template>
 
@@ -1497,8 +1665,10 @@ const searchQuery = ref('')
 const selectedSoftwareType = ref('IIKO')
 const selectedNodeType = ref(null)
 const selectedChain = ref(null)
+const chainSummary = ref(null)
 const selectedCity = ref(null)
 const selectedStatus = ref(null)
+const statusPopover = ref(null)
 const selectedBusinessType = ref(null)
 const selectedLicenceType = ref(null)
 const selectedOrdering = ref('chain_smart')
@@ -1906,6 +2076,25 @@ const clearDepartmentFilter = () => {
   loadCompanies()
 }
 
+// Column header filter: status
+const toggleStatusPopover = (event) => {
+  statusPopover.value?.toggle(event)
+}
+
+const selectStatusFilter = (val) => {
+  selectedStatus.value = val
+  statusPopover.value?.hide()
+  currentPage.value = 1
+  loadCompanies()
+}
+
+const clearStatusFilter = () => {
+  selectedStatus.value = null
+  statusPopover.value?.hide()
+  currentPage.value = 1
+  loadCompanies()
+}
+
 const showCompanyAnydeskModal = ref(false)
 const selectedCompanyForAnydesk = ref(null)
 const companyStationsList = ref([])
@@ -2216,6 +2405,12 @@ const onFilterChange = () => {
   loadCompanies()
 }
 
+const onChainFilterChange = () => {
+  chainSummary.value = null
+  currentPage.value = 1
+  loadCompanies()
+}
+
 const activeChainName = computed(() => {
   if (!selectedChain.value) return ''
   const c = filterOptions.value.chains?.find((ch) => ch.id === selectedChain.value)
@@ -2240,6 +2435,7 @@ const resetAllFiltersAndSorting = () => {
   searchQuery.value = ''
   selectedNodeType.value = null
   selectedChain.value = null
+  chainSummary.value = null
   selectedCity.value = null
   selectedDepartment.value = null
   selectedStatus.value = null
@@ -2269,6 +2465,7 @@ const resetAllFiltersAndSorting = () => {
 
 const clearChainFilter = () => {
   selectedChain.value = null
+  chainSummary.value = null
   currentPage.value = 1
   loadCompanies()
   toast.add({
@@ -2282,6 +2479,7 @@ const clearChainFilter = () => {
 const toggleChainFilter = (chainId, chainName) => {
   if (selectedChain.value === chainId) {
     selectedChain.value = null
+    chainSummary.value = null
     toast.add({
       severity: 'info',
       summary: 'Фильтр сброшен',
@@ -2290,6 +2488,7 @@ const toggleChainFilter = (chainId, chainName) => {
     })
   } else {
     selectedChain.value = chainId
+    chainSummary.value = null
     toast.add({
       severity: 'info',
       summary: 'Фильтр по сети',
@@ -2435,6 +2634,7 @@ const loadCompanies = async () => {
     companies.value = res.data.results || res.data
     totalCount.value = res.data.count || companies.value.length
     totalPages.value = Math.ceil(totalCount.value / pageSize.value)
+    chainSummary.value = selectedChain.value ? (res.data.chain_summary || null) : null
   } catch (err) {
     toast.add({ severity: 'error', summary: 'Ошибка', detail: 'Не удалось загрузить список заведений', life: 3000 })
   } finally {
@@ -2486,12 +2686,32 @@ const handleServerStatusUpdated = (payload) => {
   if (!payload?.id) return
   const idx = companies.value.findIndex(item => item.id === payload.id)
   if (idx !== -1) {
+    const prev = companies.value[idx]
+    const wasOnline = Boolean(prev.server_checked_at && prev.server_status === 'online')
+    const wasOffline = Boolean(prev.server_checked_at && prev.server_status === 'offline')
+    const isNowOnline = Boolean(payload.server_checked_at && payload.server_status === 'online')
+    const isNowOffline = Boolean(payload.server_checked_at && payload.server_status === 'offline')
+
     companies.value[idx] = {
-      ...companies.value[idx],
+      ...prev,
       server_status: payload.server_status,
       server_status_reason: payload.server_status_reason,
       server_latency_ms: payload.server_latency_ms,
       server_checked_at: payload.server_checked_at,
+    }
+
+    if (selectedChain.value && chainSummary.value) {
+      let onlineDelta = 0
+      let offlineDelta = 0
+      if (wasOnline !== isNowOnline) onlineDelta += isNowOnline ? 1 : -1
+      if (wasOffline !== isNowOffline) offlineDelta += isNowOffline ? 1 : -1
+      if (onlineDelta !== 0 || offlineDelta !== 0) {
+        chainSummary.value = {
+          ...chainSummary.value,
+          online_servers: Math.max(0, (chainSummary.value.online_servers || 0) + onlineDelta),
+          offline_servers: Math.max(0, (chainSummary.value.offline_servers || 0) + offlineDelta),
+        }
+      }
     }
   }
 }
