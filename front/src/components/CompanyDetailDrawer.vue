@@ -2318,6 +2318,7 @@ const techAccessCompany = computed(() => {
       id: (!isCopyMode.value && company.value?.id) ? company.value.id : null,
       place_name: editForm.value.place_name?.trim() || company.value?.place_name || 'Новое заведение',
       licence_type: editForm.value.licence_type || '',
+      node_type: editForm.value.node_type || 'RMS',
       uid: editForm.value.uid?.trim() || '',
       pp_id: extractPartnersPortalId(editForm.value.pp_id),
       server_name: extractServerHost(editForm.value.server_name),
@@ -2527,6 +2528,7 @@ const executeLaunchLicense = async (overrideCreds = null, targetOverride = null)
         login,
         password: plainPass,
         place_name: c.place_name,
+        node_type: c.node_type || editForm.value?.node_type || 'RMS',
         licenseUrl,
       })
 
@@ -2551,16 +2553,44 @@ const executeLaunchLicense = async (overrideCreds = null, targetOverride = null)
 
         if (pollRes.success) {
           const wasInactive = !c.status
-          // Успех! Перезапрашиваем данные заведения
-          try {
-            const compRes = await companiesApi.getCompany(c.id)
-            if (compRes.data) {
-              company.value = compRes.data
+          let freshCompany = null
+          // Если заведение уже существует в базе — перезапрашиваем актуальную запись
+          if (c.id) {
+            try {
+              const compRes = await companiesApi.getCompany(c.id)
+              if (compRes.data) {
+                freshCompany = compRes.data
+                company.value = compRes.data
+              }
+            } catch (e) {}
+          }
+
+          // Синхронизируем открытую форму создания/редактирования (CRM ID, UID, Версия iiko)
+          const freshCrmId = String(freshCompany?.crm_id || pollRes.data?.crm_id || '').trim()
+          const freshUid = String(freshCompany?.uid || pollRes.data?.uid || '').trim()
+          const freshVer = String(freshCompany?.iiko_version || pollRes.data?.iiko_version || '').trim()
+
+          const syncedFormLabels = []
+          if (isEditing.value) {
+            if (freshCrmId && freshCrmId !== '-' && freshCrmId !== '—' && freshCrmId !== '0') {
+              editForm.value.crm_id = freshCrmId
+              syncedFormLabels.push(`CRM ID: ${freshCrmId}`)
             }
-          } catch (e) {}
+            if (freshUid && freshUid !== '-' && freshUid !== '—' && freshUid !== '0') {
+              editForm.value.uid = freshUid
+              syncedFormLabels.push(`UID: ${freshUid}`)
+            }
+            if (freshVer) {
+              editForm.value.iiko_version = freshVer
+              syncedFormLabels.push(`Версия: ${freshVer}`)
+            }
+            if (c.id && wasInactive && freshCompany?.status) {
+              editForm.value.status = true
+            }
+          }
 
           const isNewVer = pollRes.data?.is_new_version || false
-          const currentVer = pollRes.data?.iiko_version || company.value?.iiko_version || ''
+          const currentVer = freshVer || company.value?.iiko_version || ''
 
           if (isNewVer) {
             toast.add({
@@ -2572,22 +2602,29 @@ const executeLaunchLicense = async (overrideCreds = null, targetOverride = null)
           }
 
           const modCount = pollRes.data?.modules_count || company.value?.license_data?.modules?.length || 0
-          const autoActivated = wasInactive && company.value?.status
+          const autoActivated = Boolean(c.id && wasInactive && company.value?.status)
+          const fieldsSuffix = syncedFormLabels.length ? ` • Обновлено в форме: ${syncedFormLabels.join(', ')}` : ''
           toast.add({
             severity: 'success',
             summary: autoActivated ? 'Лицензия обновлена (Заведение активировано!)' : 'Лицензия обновлена',
-            detail: `Данные лицензии успешно сохранены в базе! Активных модулей: ${modCount}${autoActivated ? ' • Заведение автоматически активировано' : ''}`,
-            life: 5000,
+            detail: c.id
+              ? `Данные лицензии успешно сохранены в базе! Активных модулей: ${modCount}${autoActivated ? ' • Заведение автоматически активировано' : ''}${fieldsSuffix}`
+              : `Данные лицензии получены (модулей: ${modCount})${fieldsSuffix}. Сохраните запись, чтобы закрепить данные в базе.`,
+            life: 6000,
           })
-          emit('updated', company.value)
+          if (c.id) {
+            emit('updated', company.value)
+          }
         } else if (pollRes.error && !pollRes.timeout) {
           // Ошибка сервера (досрочно)
-          try {
-            const compRes = await companiesApi.get(c.id)
-            if (compRes.data) {
-              company.value = compRes.data
-            }
-          } catch (e) {}
+          if (c.id) {
+            try {
+              const compRes = await companiesApi.get(c.id)
+              if (compRes.data) {
+                company.value = compRes.data
+              }
+            } catch (e) {}
+          }
 
           toast.add({
             severity: 'error',

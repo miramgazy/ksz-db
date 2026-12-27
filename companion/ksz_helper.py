@@ -566,6 +566,7 @@ class KSZClientAgent:
         password = payload.get('password', '').strip()
         company_id = payload.get('company_id')
         task_id = payload.get('task_id')
+        node_type = payload.get('node_type') or 'RMS'
 
         # 1. Запоминаем текущий размер сегодняшнего лог-файла
         settings = self.config['SETTINGS'] if 'SETTINGS' in self.config else {}
@@ -583,7 +584,7 @@ class KSZClientAgent:
         # 3. Запускаем фоновый мониторинг файла лога
         threading.Thread(
             target=self._watch_license_log,
-            args=(today_file, initial_pos, company_id, task_id, server),
+            args=(today_file, initial_pos, company_id, task_id, server, node_type),
             daemon=True
         ).start()
 
@@ -593,7 +594,7 @@ class KSZClientAgent:
             "url": full_url
         }
 
-    def _watch_license_log(self, log_file: Path, initial_pos: int, company_id, task_id: str, server: str):
+    def _watch_license_log(self, log_file: Path, initial_pos: int, company_id, task_id: str, server: str, node_type: str = 'RMS'):
         print(f"[*] Начато наблюдение за логом CLEAR_bat ({log_file.name}) для сервера: {server}...")
         max_attempts = 35  # 35 * 1.0 сек = 35 сек
         for attempt in range(max_attempts):
@@ -639,12 +640,12 @@ class KSZClientAgent:
 
                 if has_success and "[LicenseArgs] Успешный ответ от сервера лицензирования." in new_text:
                     print(f"[OK] Успешный ответ лицензирования для {server} зафиксирован в логе!")
-                    self._send_license_result_to_server(company_id, task_id, new_text, is_success=True)
+                    self._send_license_result_to_server(company_id, task_id, new_text, is_success=True, node_type=node_type)
                     return
 
                 if has_error:
                     print(f"[!] Ошибка сервера лицензирования для {server}: {error_msg}")
-                    self._send_license_result_to_server(company_id, task_id, new_text, is_success=False, error_msg=error_msg)
+                    self._send_license_result_to_server(company_id, task_id, new_text, is_success=False, error_msg=error_msg, node_type=node_type)
                     return
 
             except Exception as e:
@@ -652,10 +653,16 @@ class KSZClientAgent:
 
         print(f"[!] Мониторинг лога CLEAR_bat для {server} завершен по таймауту (33 сек).")
 
-    def _send_license_result_to_server(self, company_id, task_id: str, log_text: str, is_success: bool, error_msg: str = None):
+    def _send_license_result_to_server(self, company_id, task_id: str, log_text: str, is_success: bool, error_msg: str = None, node_type: str = 'RMS'):
         if not company_id:
             if task_id:
-                res = {"success": is_success, "message": "Лог получен" if is_success else error_msg}
+                res = {
+                    "status": "completed" if is_success else "error",
+                    "success": is_success,
+                    "log_text": log_text,
+                    "node_type": node_type,
+                    "message": "Лог получен" if is_success else error_msg,
+                }
                 if error_msg:
                     res["error"] = error_msg
                 self.send_task_result(task_id, res)

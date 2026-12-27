@@ -76,7 +76,7 @@ export const useCompanionStore = defineStore('companion', {
       return { success: false, message: 'Не удалось запустить BackOffice' }
     },
 
-    async launchLicense({ company_id, server, port, login, password, place_name, licenseUrl }) {
+    async launchLicense({ company_id, server, port, login, password, place_name, node_type, licenseUrl }) {
       const serverName = (server || '').trim()
       if (!serverName) {
         return {
@@ -94,7 +94,8 @@ export const useCompanionStore = defineStore('companion', {
             port,
             login,
             password,
-            place_name
+            place_name,
+            node_type,
           })
           return {
             success: true,

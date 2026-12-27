@@ -760,16 +760,16 @@ class CompanyViewSet(viewsets.ModelViewSet):
             update_fields.append('status')
             auto_activated = True
 
-        # Auto-fill missing or blank company attributes from parsed license
-        crm_val = (company.crm_id or '').strip()
-        if (not crm_val or crm_val in ('-', '—', '0')) and parsed.get('crm_id'):
-            company.crm_id = str(parsed['crm_id']).strip()
+        # Update company attributes (CRM ID, UID) from parsed license when valid values are present
+        parsed_crm = str(parsed.get('crm_id') or '').strip()
+        if parsed_crm and parsed_crm not in ('-', '—', '0') and (company.crm_id or '').strip() != parsed_crm:
+            company.crm_id = parsed_crm
             if 'crm_id' not in update_fields:
                 update_fields.append('crm_id')
 
-        uid_val = (company.uid or '').strip()
-        if (not uid_val or uid_val in ('-', '—', '0')) and parsed.get('uid'):
-            company.uid = str(parsed['uid']).strip()
+        parsed_uid = str(parsed.get('uid') or '').strip()
+        if parsed_uid and parsed_uid not in ('-', '—', '0') and (company.uid or '').strip() != parsed_uid:
+            company.uid = parsed_uid
             if 'uid' not in update_fields:
                 update_fields.append('uid')
 
@@ -824,48 +824,79 @@ class CompanyViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='sync-version')
     def sync_version(self, request, pk=None):
         """
-        Синхронизирует версию iiko заведения с таблицей дистрибутивов IikoDistribution.
+        Синхронизирует версию iiko (с таблицей дистрибутивов IikoDistribution),
+        а также UID и CRM ID заведения из сохранённых данных лицензии.
         """
         company = self.get_object()
-        raw_version = request.data.get('iiko_version')
-        if not raw_version:
-            if company.license_data and isinstance(company.license_data, dict):
-                raw_version = company.license_data.get('iiko_version')
-            if not raw_version:
-                raw_version = company.iiko_version
+        lic_data = company.license_data if isinstance(company.license_data, dict) else {}
 
-        if not raw_version:
+        raw_version = request.data.get('iiko_version') or lic_data.get('iiko_version') or company.iiko_version
+        raw_uid = request.data.get('uid') if request.data.get('uid') else lic_data.get('uid')
+        raw_crm_id = request.data.get('crm_id') if request.data.get('crm_id') else lic_data.get('crm_id')
+
+        parsed_version = str(raw_version or '').strip()
+        parsed_uid = str(raw_uid or '').strip()
+        parsed_crm_id = str(raw_crm_id or '').strip()
+
+        if parsed_uid in ('-', '—', '0'):
+            parsed_uid = ''
+        if parsed_crm_id in ('-', '—', '0'):
+            parsed_crm_id = ''
+
+        if not parsed_version and not parsed_uid and not parsed_crm_id:
             return Response({
                 'success': False,
-                'error': 'Версия iiko не указана в данных заведения или лицензии'
+                'error': 'В данных лицензии отсутствуют версия iiko, UID и CRM ID для синхронизации'
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        synced_ver, is_new_version = sync_iiko_version_with_distributions(
-            str(raw_version).strip(), company.node_type
-        )
-
         update_fields = []
-        if company.iiko_version != synced_ver:
-            company.iiko_version = synced_ver
-            update_fields.append('iiko_version')
+        updated_labels = []
+        is_new_version = False
+
+        if parsed_version:
+            synced_ver, is_new_version = sync_iiko_version_with_distributions(
+                parsed_version, company.node_type
+            )
+            if (company.iiko_version or '').strip() != synced_ver:
+                company.iiko_version = synced_ver
+                update_fields.append('iiko_version')
+                updated_labels.append(f'Версия ({synced_ver})')
+
+        if parsed_crm_id and (company.crm_id or '').strip() != parsed_crm_id:
+            company.crm_id = parsed_crm_id
+            update_fields.append('crm_id')
+            updated_labels.append(f'CRM ID ({parsed_crm_id})')
+
+        if parsed_uid and (company.uid or '').strip() != parsed_uid:
+            company.uid = parsed_uid
+            update_fields.append('uid')
+            updated_labels.append(f'UID ({parsed_uid})')
 
         if update_fields:
             company.save(update_fields=update_fields)
 
-        dist_link = get_distribution_link(company.iiko_version, company.node_type)
+        dist_link = get_distribution_link(company.iiko_version, company.node_type) if company.iiko_version else None
         serializer = CompanyDetailSerializer(company)
+
+        if is_new_version:
+            other_updates = [lbl for lbl in updated_labels if not lbl.startswith('Версия')]
+            extra = f" • Также обновлено: {', '.join(other_updates)}" if other_updates else ''
+            msg = f"Версия iiko новая ({company.iiko_version}) — добавлена в справочник дистрибутивов, необходимо заполнить поле со ссылкой!{extra}"
+        elif updated_labels:
+            msg = f"Обновлено в базе: {', '.join(updated_labels)}"
+        else:
+            msg = "Данные актуальны — версия iiko, CRM ID и UID уже синхронизированы"
 
         return Response({
             'success': True,
             'iiko_version': company.iiko_version,
+            'crm_id': company.crm_id,
+            'uid': company.uid,
+            'updated_fields': update_fields,
             'is_new_version': is_new_version,
             'distribution_link': dist_link,
             'company': serializer.data,
-            'message': (
-                f"Версия iiko новая ({company.iiko_version}) — добавлена в справочник дистрибутивов, необходимо заполнить поле со ссылкой!"
-                if is_new_version else
-                f"Версия iiko ({company.iiko_version}) успешно синхронизирована с реестром дистрибутивов!"
-            )
+            'message': msg,
         }, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path='dashboard', permission_classes=[permissions.IsAuthenticated])

@@ -117,21 +117,23 @@ def parse_clearbat_license_log(text: str) -> Dict[str, Any]:
     expiration = ""
 
     table_header_idx = -1
-    for idx in range(lic_info_idx + 1, min(len(lines), lic_info_idx + 20)):
+    for idx in range(lic_info_idx + 1, min(len(lines), lic_info_idx + 25)):
         line = lines[idx]
-        if line.startswith("CompanyName -"):
-            company_name = clean_str(line.replace("CompanyName -", ""))
-        elif line.startswith("UID -"):
-            uid = clean_str(line.replace("UID -", ""))
-        elif line.startswith("CRMID -"):
-            crm_id = clean_str(line.replace("CRMID -", ""))
-        elif line.startswith("generated -"):
-            generated = clean_str(line.replace("generated -", ""))
-        elif line.startswith("expiration -"):
-            expiration = clean_str(line.replace("expiration -", ""))
-        elif "Name | ID | ConnectionsCount" in line or (line.startswith("Name") and "|" in line):
+        if "Name | ID | ConnectionsCount" in line or (line.startswith("Name") and "|" in line):
             table_header_idx = idx
             break
+        if "|" in line:
+            continue
+        if re.match(r"^CompanyName\s*[-:]\s*", line, re.IGNORECASE):
+            company_name = clean_str(re.sub(r"^CompanyName\s*[-:]\s*", "", line, flags=re.IGNORECASE))
+        elif re.match(r"^UID\s*[-:]\s*", line, re.IGNORECASE):
+            uid = clean_str(re.sub(r"^UID\s*[-:]\s*", "", line, flags=re.IGNORECASE))
+        elif re.match(r"^CRM\s*ID\s*[-:]\s*", line, re.IGNORECASE):
+            crm_id = clean_str(re.sub(r"^CRM\s*ID\s*[-:]\s*", "", line, flags=re.IGNORECASE))
+        elif re.match(r"^generated\s*[-:]\s*", line, re.IGNORECASE):
+            generated = clean_str(re.sub(r"^generated\s*[-:]\s*", "", line, flags=re.IGNORECASE))
+        elif re.match(r"^expiration\s*[-:]\s*", line, re.IGNORECASE):
+            expiration = clean_str(re.sub(r"^expiration\s*[-:]\s*", "", line, flags=re.IGNORECASE))
 
     # 5. Парсим таблицу модулей
     modules: List[Dict[str, Any]] = []

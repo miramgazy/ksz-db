@@ -132,7 +132,7 @@
               class="w-6 h-6 rounded flex items-center justify-center text-slate-400 hover:text-indigo-600 hover:bg-slate-200/50 dark:hover:bg-slate-700 transition cursor-pointer"
               :class="{ 'text-indigo-600': syncingVersion }"
               :disabled="syncingVersion"
-              title="Синхронизировать версию с реестром дистрибутивов"
+              title="Обновить в базе версию iiko, UID и CRM ID из данных лицензии (и синхронизировать дистрибутив)"
               @click="handleSyncVersion"
             >
               <i class="pi pi-refresh text-xs" :class="{ 'pi-spin': syncingVersion }"></i>
@@ -1015,12 +1015,15 @@ const handleSyncVersion = async () => {
   const compId = activeCompany.value?.id || props.company?.id
   if (!compId) return
 
-  const ver = licenseData.value?.iiko_version || activeCompany.value?.iiko_version
-  if (!ver) {
+  const ver = (licenseData.value?.iiko_version || activeCompany.value?.iiko_version || '').trim()
+  const uid = (licenseData.value?.uid || '').trim()
+  const crmId = (licenseData.value?.crm_id || '').trim()
+
+  if (!ver && !uid && !crmId) {
     toast.add({
       severity: 'warn',
-      summary: 'Нет данных о версии',
-      detail: 'В данных лицензии заведения отсутствует номер версии iiko для синхронизации',
+      summary: 'Нет данных для обновления',
+      detail: 'В данных лицензии заведения отсутствуют версия iiko, UID и CRM ID для синхронизации',
       life: 4000
     })
     return
@@ -1028,7 +1031,12 @@ const handleSyncVersion = async () => {
 
   syncingVersion.value = true
   try {
-    const res = await companiesApi.syncVersion(compId, { iiko_version: ver })
+    const payload = {}
+    if (ver) payload.iiko_version = ver
+    if (uid) payload.uid = uid
+    if (crmId) payload.crm_id = crmId
+
+    const res = await companiesApi.syncVersion(compId, payload)
     if (res.data?.success && res.data?.company) {
       localCompany.value = res.data.company
       emit('reload', res.data.company)
@@ -1041,10 +1049,13 @@ const handleSyncVersion = async () => {
           life: 8000
         })
       } else {
+        const distSuffix = res.data.iiko_version
+          ? (res.data.distribution_link ? ' • Ссылка на скачивание доступна' : ' • Ссылка на скачивание пока не заполнена')
+          : ''
         toast.add({
           severity: 'success',
-          summary: 'Версия синхронизирована',
-          detail: res.data.message + (res.data.distribution_link ? ' • Ссылка на скачивание доступна' : ' • Ссылка на скачивание пока не заполнена'),
+          summary: 'Данные синхронизированы',
+          detail: (res.data.message || 'Данные лицензии синхронизированы') + distSuffix,
           life: 5000
         })
       }
@@ -1053,7 +1064,7 @@ const handleSyncVersion = async () => {
     toast.add({
       severity: 'error',
       summary: 'Ошибка синхронизации',
-      detail: err.response?.data?.error || err.message || 'Не удалось синхронизировать версию с реестром дистрибутивов',
+      detail: err.response?.data?.error || err.message || 'Не удалось синхронизировать данные лицензии с базой',
       life: 4000
     })
   } finally {

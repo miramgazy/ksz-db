@@ -169,12 +169,58 @@ class CompanionAgentResultView(APIView):
 
     def post(self, request):
         task_id = request.data.get("task_id")
-        result = request.data.get("result")
-        if result is None:
-            result = request.data
+        raw_result = request.data.get("result")
+        if raw_result is None:
+            raw_result = request.data
 
         if not task_id:
             return Response({"error": "task_id is required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        result = dict(raw_result) if isinstance(raw_result, dict) else {"value": raw_result}
+
+        # When license refresh runs from a not-yet-saved form (company_id is None),
+        # the agent returns raw log_text here — parse it and return crm_id/uid/iiko_version.
+        if result.get("log_text"):
+            from apps.companies.license_parser import parse_clearbat_license_log
+            from apps.companies.views import sync_iiko_version_with_distributions
+
+            parsed = parse_clearbat_license_log(result.get("log_text", ""))
+            if parsed.get("success"):
+                node_type = result.get("node_type") or "RMS"
+                raw_ver = str(parsed.get("iiko_version") or "").strip()
+                synced_ver = ""
+                is_new_version = False
+                if raw_ver:
+                    synced_ver, is_new_version = sync_iiko_version_with_distributions(raw_ver, node_type)
+
+                parsed_crm = str(parsed.get("crm_id") or "").strip()
+                parsed_uid = str(parsed.get("uid") or "").strip()
+                if parsed_crm in ("-", "—", "0"):
+                    parsed_crm = ""
+                if parsed_uid in ("-", "—", "0"):
+                    parsed_uid = ""
+
+                result.update({
+                    "status": "completed",
+                    "success": True,
+                    "crm_id": parsed_crm,
+                    "uid": parsed_uid,
+                    "iiko_version": synced_ver or raw_ver,
+                    "is_new_version": is_new_version,
+                    "modules_count": parsed.get("modules_count", 0),
+                    "expiration": parsed.get("expiration", ""),
+                    "license_data": parsed,
+                })
+            else:
+                result.update({
+                    "status": "error",
+                    "success": False,
+                    "error": parsed.get("error") or result.get("error") or "Ошибка разбора лога лицензий",
+                })
+            # Do not store large raw log text in Redis task status
+            result.pop("log_text", None)
+        elif "status" not in result and "success" in result:
+            result["status"] = "completed" if result.get("success") else "error"
 
         submit_agent_result(task_id, result)
         return Response({"status": "ok"})
