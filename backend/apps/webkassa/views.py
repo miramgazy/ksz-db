@@ -11,7 +11,7 @@ from apps.common.search import apply_smart_search
 from apps.common.pagination import StandardResultsSetPagination
 from .models import WebkassaCTO, WebkassaCashRegister
 from .serializers import WebkassaCTOSerializer, WebkassaCashRegisterSerializer
-from .services import import_webkassa_csv
+from .services import import_webkassa_csv, clean_bin_iin
 
 
 class WebkassaCashRegisterViewSet(viewsets.ModelViewSet):
@@ -194,6 +194,47 @@ class WebkassaCashRegisterViewSet(viewsets.ModelViewSet):
         """Возвращает список всех известных названий ОФД для фильтрации."""
         all_ofd = sorted(list(set(WebkassaCashRegister.objects.exclude(ofd='').values_list('ofd', flat=True))))
         return Response(all_ofd)
+
+    @action(detail=False, methods=['get'], url_path='same-bin-matches')
+    def same_bin_matches(self, request):
+        """
+        Возвращает количество и превью других касс WebKassa с таким же БИН/ИИН,
+        у которых логин отличается от указанного.
+        """
+        raw_bin = (request.query_params.get('bin_iin') or '').strip()
+        clean_bin = clean_bin_iin(raw_bin)
+        if not raw_bin and not clean_bin:
+            return Response({'bin_iin': '', 'count': 0, 'samples': []})
+
+        bin_q = Q()
+        if raw_bin:
+            bin_q |= Q(bin_iin=raw_bin)
+        if clean_bin and clean_bin != raw_bin:
+            bin_q |= Q(bin_iin=clean_bin)
+
+        qs = WebkassaCashRegister.objects.filter(bin_q)
+
+        exclude_id = request.query_params.get('exclude_id')
+        if exclude_id:
+            try:
+                qs = qs.exclude(pk=int(exclude_id))
+            except (TypeError, ValueError):
+                pass
+
+        new_login = (request.query_params.get('login') or '').strip()
+        if new_login:
+            qs = qs.exclude(login=new_login)
+
+        count = qs.count()
+        samples = list(
+            qs.order_by('name', 'serial_number')
+            .values('id', 'name', 'serial_number', 'login')[:8]
+        )
+        return Response({
+            'bin_iin': clean_bin or raw_bin,
+            'count': count,
+            'samples': samples,
+        })
 
 
 class WebkassaCTOViewSet(viewsets.ModelViewSet):

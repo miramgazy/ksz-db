@@ -30,4 +30,7 @@ export const webkassaApi = {
   getOfdList() {
     return client.get('/webkassa/registers/ofd-list/')
   },
+  getSameBinMatches(params = {}) {
+    return client.get('/webkassa/registers/same-bin-matches/', { params })
+  },
 }

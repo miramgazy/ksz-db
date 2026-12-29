@@ -354,7 +354,7 @@
           severity="secondary"
           text
           size="small"
-          :disabled="saving"
+          :disabled="saving || checkingSameBin"
           @click="emit('update:visible', false)"
         />
 
@@ -363,9 +363,104 @@
           :icon="isEditMode ? 'pi pi-check' : 'pi pi-plus'"
           severity="primary"
           size="small"
-          :loading="saving"
+          :loading="saving || checkingSameBin"
           @click="saveChanges"
         />
+      </div>
+    </template>
+  </Dialog>
+
+  <!-- Confirmation Dialog: Propagate Login to Same BIN Registers -->
+  <Dialog
+    v-model:visible="showSameBinModal"
+    modal
+    :closable="!saving"
+    :dismissableMask="!saving"
+    :style="{ width: '480px', maxWidth: '95vw' }"
+    header="Совпадение по БИН / ИИН"
+  >
+    <div class="flex flex-col gap-3 text-xs">
+      <div class="flex items-start gap-2.5 p-3 rounded-lg bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80">
+        <i class="pi pi-info-circle text-blue-600 dark:text-blue-400 text-base shrink-0 mt-0.5"></i>
+        <div class="text-slate-700 dark:text-slate-200 leading-relaxed">
+          Найдено ещё <strong class="text-blue-700 dark:text-blue-300 font-mono text-sm">{{ sameBinMatchData.count }}</strong>
+          {{ pluralizeRegisters(sameBinMatchData.count) }} WebKassa с таким же БИН / ИИН
+          <span class="font-mono font-bold text-slate-900 dark:text-white">{{ sameBinMatchData.bin_iin }}</span>.
+          <div class="mt-1.5">
+            Заполнить поле <strong>«Логин»</strong> значением
+            <span class="font-mono font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300">
+              {{ pendingSavePayload?.login }}
+            </span>
+            всем этим кассам?
+          </div>
+        </div>
+      </div>
+
+      <!-- Preview list of matched registers -->
+      <div
+        v-if="sameBinMatchData.samples && sameBinMatchData.samples.length"
+        class="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden"
+      >
+        <div class="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          Кассы с совпадающим БИН ({{ sameBinMatchData.count }}):
+        </div>
+        <div class="max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+          <div
+            v-for="item in sameBinMatchData.samples"
+            :key="item.id"
+            class="px-2.5 py-1.5 flex items-center justify-between gap-2 bg-white dark:bg-slate-900/40"
+          >
+            <div class="min-w-0">
+              <div class="font-semibold text-slate-800 dark:text-slate-200 truncate">{{ item.name }}</div>
+              <div class="font-mono text-[10px] text-slate-500 dark:text-slate-400">{{ item.serial_number }}</div>
+            </div>
+            <span
+              v-if="item.login"
+              class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 shrink-0 max-w-[150px] truncate"
+              :title="`Текущий логин: ${item.login}`"
+            >
+              {{ item.login }}
+            </span>
+            <span v-else class="text-[10px] text-slate-400 italic shrink-0">без логина</span>
+          </div>
+        </div>
+        <div
+          v-if="sameBinMatchData.count > sameBinMatchData.samples.length"
+          class="px-2.5 py-1 bg-slate-50 dark:bg-slate-900/70 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-500 dark:text-slate-400 text-center"
+        >
+          и ещё {{ sameBinMatchData.count - sameBinMatchData.samples.length }} ...
+        </div>
+      </div>
+    </div>
+
+    <template #footer>
+      <div class="flex items-center justify-between gap-2 w-full flex-wrap">
+        <Button
+          label="Отмена"
+          severity="secondary"
+          text
+          size="small"
+          :disabled="saving"
+          @click="cancelSameBinModal"
+        />
+        <div class="flex items-center gap-2">
+          <Button
+            label="Только этой кассе"
+            severity="secondary"
+            outlined
+            size="small"
+            :disabled="saving"
+            @click="confirmSameBinApply(false)"
+          />
+          <Button
+            :label="`Да, заполнить всем (${sameBinMatchData.count})`"
+            icon="pi pi-check"
+            severity="primary"
+            size="small"
+            :loading="saving"
+            @click="confirmSameBinApply(true)"
+          />
+        </div>
       </div>
     </template>
   </Dialog>
@@ -416,6 +511,11 @@ const modalHeader = computed(() => {
 })
 
 const saving = ref(false)
+const checkingSameBin = ref(false)
+const showSameBinModal = ref(false)
+const sameBinMatchData = ref({ count: 0, bin_iin: '', samples: [] })
+const pendingSavePayload = ref(null)
+const initialLogin = ref('')
 const form = ref({
   name: '',
   serial_number: '',
@@ -460,6 +560,9 @@ const initFormState = () => {
   companyResults.value = []
   selectedRenewPreset.value = null
   syncBinToCompany.value = true
+  showSameBinModal.value = false
+  pendingSavePayload.value = null
+  sameBinMatchData.value = { count: 0, bin_iin: '', samples: [] }
 
   const reg = props.register
   if (reg?.id) {
@@ -473,6 +576,7 @@ const initFormState = () => {
       organization: reg.organization || '',
       bin_iin: reg.bin_iin || '',
     }
+    initialLogin.value = (reg.login || '').trim()
     editComment.value = reg.comment || ''
     editIsActive.value = reg.is_active !== undefined ? reg.is_active : true
     const exp = reg.expires_at ? reg.expires_at.split('T')[0] : ''
@@ -505,6 +609,7 @@ const initFormState = () => {
       organization: defComp?.company_name || '',
       bin_iin: defComp?.bin || '',
     }
+    initialLogin.value = ''
     editComment.value = ''
     editIsActive.value = true
     editExpiresAt.value = ''
@@ -653,6 +758,29 @@ const extractErrorMessage = (err) => {
   return parts.join(' • ') || 'Не удалось сохранить кассу'
 }
 
+const pluralizeRegisters = (n) => {
+  const abs = Math.abs(Number(n) || 0) % 100
+  const mod10 = abs % 10
+  if (abs > 10 && abs < 20) return 'записей'
+  if (mod10 === 1) return 'запись'
+  if (mod10 >= 2 && mod10 <= 4) return 'записи'
+  return 'записей'
+}
+
+const cancelSameBinModal = () => {
+  showSameBinModal.value = false
+  pendingSavePayload.value = null
+}
+
+const confirmSameBinApply = async (applyToSameBin) => {
+  const payload = pendingSavePayload.value
+  if (!payload) {
+    showSameBinModal.value = false
+    return
+  }
+  await executeSave(payload, applyToSameBin)
+}
+
 const saveChanges = async () => {
   const name = form.value.name.trim()
   const serial = form.value.serial_number.trim()
@@ -666,27 +794,60 @@ const saveChanges = async () => {
     return
   }
 
+  const payload = {
+    name,
+    serial_number: serial,
+    login: (form.value.login || '').trim(),
+    cto: (form.value.cto || '').trim(),
+    status: (form.value.status || '').trim() || 'Готова к работе',
+    ofd: (form.value.ofd || '').trim(),
+    organization: (form.value.organization || '').trim(),
+    bin_iin: (form.value.bin_iin || '').trim(),
+    company: selectedCompany.value ? selectedCompany.value.id : null,
+    comment: editComment.value.trim(),
+    is_active: editIsActive.value,
+    expires_at: editExpiresAt.value ? editExpiresAt.value : null,
+  }
+
+  // Если введён или изменён логин и указан БИН/ИИН — проверяем кассы с аналогичным БИН
+  const loginEnteredOrChanged = payload.login && (!isEditMode.value || payload.login !== initialLogin.value)
+  if (loginEnteredOrChanged && payload.bin_iin) {
+    checkingSameBin.value = true
+    try {
+      const checkRes = await webkassaApi.getSameBinMatches({
+        bin_iin: payload.bin_iin,
+        exclude_id: isEditMode.value ? props.register.id : undefined,
+        login: payload.login,
+      })
+      if (checkRes.data?.count > 0) {
+        sameBinMatchData.value = checkRes.data
+        pendingSavePayload.value = payload
+        showSameBinModal.value = true
+        return
+      }
+    } catch (e) {
+      console.warn('Не удалось проверить совпадения по БИН:', e)
+    } finally {
+      checkingSameBin.value = false
+    }
+  }
+
+  await executeSave(payload, false)
+}
+
+const executeSave = async (payload, applyToSameBin = false) => {
   saving.value = true
   try {
-    const payload = {
-      name,
-      serial_number: serial,
-      login: (form.value.login || '').trim(),
-      cto: (form.value.cto || '').trim(),
-      status: (form.value.status || '').trim() || 'Готова к работе',
-      ofd: (form.value.ofd || '').trim(),
-      organization: (form.value.organization || '').trim(),
-      bin_iin: (form.value.bin_iin || '').trim(),
-      company: selectedCompany.value ? selectedCompany.value.id : null,
-      comment: editComment.value.trim(),
-      is_active: editIsActive.value,
-      expires_at: editExpiresAt.value ? editExpiresAt.value : null,
+    const requestPayload = {
+      ...payload,
+      apply_login_to_same_bin: Boolean(applyToSameBin),
     }
 
+    let res
     if (isEditMode.value) {
-      await webkassaApi.updateRegister(props.register.id, payload)
+      res = await webkassaApi.updateRegister(props.register.id, requestPayload)
     } else {
-      await webkassaApi.createRegister(payload)
+      res = await webkassaApi.createRegister(requestPayload)
     }
 
     // Если запрошена синхронизация БИН в карточку заведения
@@ -706,13 +867,23 @@ const saveChanges = async () => {
       }
     }
 
+    const updatedExtra = res?.data?.same_bin_updated_count || 0
+    const baseDetail = isEditMode.value
+      ? 'Данные кассы успешно обновлены'
+      : `Касса «${payload.serial_number}» добавлена в реестр WebKassa`
+    const extraDetail = applyToSameBin && updatedExtra > 0
+      ? ` • Логин «${payload.login}» также заполнен ещё для ${updatedExtra} ${pluralizeRegisters(updatedExtra)} с БИН ${payload.bin_iin}`
+      : ''
+
     toast.add({
       severity: 'success',
       summary: isEditMode.value ? 'Сохранено' : 'Касса создана',
-      detail: isEditMode.value ? 'Данные кассы успешно обновлены' : `Касса «${serial}» добавлена в реестр WebKassa`,
-      life: 2500,
+      detail: baseDetail + extraDetail,
+      life: updatedExtra > 0 ? 4500 : 2500,
     })
 
+    showSameBinModal.value = false
+    pendingSavePayload.value = null
     emit('saved')
     emit('update:visible', false)
   } catch (err) {
