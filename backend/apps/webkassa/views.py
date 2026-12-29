@@ -21,12 +21,12 @@ class WebkassaCashRegisterViewSet(viewsets.ModelViewSet):
     permission_classes = (ReadOnlyForViewer,)
     parser_classes = (JSONParser, MultiPartParser, FormParser)
     search_fields = (
-        'name', 'serial_number', 'bin_iin', 'organization',
+        'name', 'serial_number', 'login', 'bin_iin', 'organization',
         'cto', 'status', 'ofd', 'company__place_name',
         'company__company_name', 'company__city'
     )
     ordering_fields = (
-        'is_active', 'expires_at', 'name', 'serial_number', 'cto', 'status',
+        'is_active', 'expires_at', 'name', 'serial_number', 'login', 'cto', 'status',
         'organization', 'bin_iin', 'created_at', 'updated_at'
     )
     ordering = ('-is_active', 'expires_at', 'name')

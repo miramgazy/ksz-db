@@ -257,7 +257,7 @@
               <InputIcon class="pi pi-search text-xs text-slate-400" />
               <InputText
                 v-model="searchQuery"
-                placeholder="Поиск по номеру, кассе, БИН, заведению..."
+                placeholder="Поиск по номеру, логину, кассе, БИН, заведению..."
                 class="w-full text-xs"
                 @input="onSearchInput"
               />
@@ -394,6 +394,23 @@
               <span class="font-bold text-slate-800 dark:text-slate-200 text-xs">
                 {{ data.name }}
               </span>
+            </template>
+          </Column>
+
+          <!-- 3.1 WebKassa Login -->
+          <Column field="login" header="Логин" style="min-width: 165px">
+            <template #body="{ data }">
+              <QuickCopyBtn
+                v-if="data.login"
+                :text="data.login"
+                label="Логин WebKassa"
+                class="max-w-[200px]"
+              >
+                <span class="font-mono text-xs text-slate-700 dark:text-slate-200 truncate block max-w-[175px]">
+                  {{ data.login }}
+                </span>
+              </QuickCopyBtn>
+              <span v-else class="text-slate-400 dark:text-slate-500 text-xs">—</span>
             </template>
           </Column>
 
@@ -665,6 +682,7 @@ import Navbar from '../components/Navbar.vue'
 import CompanyDetailDrawer from '../components/CompanyDetailDrawer.vue'
 import WebkassaUploadModal from '../components/WebkassaUploadModal.vue'
 import WebkassaRegisterModal from '../components/WebkassaRegisterModal.vue'
+import QuickCopyBtn from '../components/QuickCopyBtn.vue'
 import { formatDate, formatDaysRemaining } from '../utils/expiration'
 
 const toast = useToast()

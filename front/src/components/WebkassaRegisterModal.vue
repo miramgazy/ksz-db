@@ -43,6 +43,30 @@
           </div>
         </div>
 
+        <!-- WebKassa Login -->
+        <div class="sm:col-span-2">
+          <label for="wk_login" class="text-slate-500 dark:text-slate-400 font-semibold block mb-1">
+            Логин WebKassa
+          </label>
+          <div class="flex items-center gap-1.5">
+            <InputText
+              id="wk_login"
+              v-model="form.login"
+              placeholder="Например: user@company.kz или логин кассы"
+              class="w-full font-mono text-xs"
+              autocomplete="off"
+            />
+            <QuickCopyBtn
+              v-if="form.login && form.login.trim()"
+              :text="form.login.trim()"
+              label="Логин WebKassa"
+              title="Скопировать логин WebKassa"
+            >
+              <span class="sr-only">Копировать логин</span>
+            </QuickCopyBtn>
+          </div>
+        </div>
+
         <!-- CTO -->
         <div>
           <label class="text-slate-500 dark:text-slate-400 font-semibold block mb-1">
@@ -395,6 +419,7 @@ const saving = ref(false)
 const form = ref({
   name: '',
   serial_number: '',
+  login: '',
   cto: '',
   status: 'Готова к работе',
   ofd: '',
@@ -441,6 +466,7 @@ const initFormState = () => {
     form.value = {
       name: reg.name || '',
       serial_number: reg.serial_number || '',
+      login: reg.login || '',
       cto: reg.cto || '',
       status: reg.status || 'Готова к работе',
       ofd: reg.ofd || '',
@@ -472,6 +498,7 @@ const initFormState = () => {
     form.value = {
       name: defComp?.place_name || '',
       serial_number: '',
+      login: '',
       cto: '',
       status: 'Готова к работе',
       ofd: '',
@@ -644,6 +671,7 @@ const saveChanges = async () => {
     const payload = {
       name,
       serial_number: serial,
+      login: (form.value.login || '').trim(),
       cto: (form.value.cto || '').trim(),
       status: (form.value.status || '').trim() || 'Готова к работе',
       ofd: (form.value.ofd || '').trim(),

@@ -20,6 +20,7 @@ class WebkassaCashRegister(models.Model):
     cto = models.CharField(max_length=150, blank=True, db_index=True, verbose_name='Обслуживающее ЦТО')
     name = models.CharField(max_length=255, verbose_name='Название кассы')
     serial_number = models.CharField(max_length=100, unique=True, db_index=True, verbose_name='Заводской номер')
+    login = models.CharField(max_length=255, blank=True, default='', db_index=True, verbose_name='Логин WebKassa')
     status = models.CharField(max_length=100, blank=True, verbose_name='Статус')
     ofd = models.CharField(max_length=255, blank=True, verbose_name='ОФД')
     bin_iin = models.CharField(max_length=30, blank=True, db_index=True, verbose_name='БИН / ИИН')

@@ -124,6 +124,7 @@ def import_webkassa_csv(file_bytes: bytes, cto_name: str) -> dict:
         'bin': 5,
         'org': 6,
         'expires': 7,
+        'login': None,
     }
 
     with transaction.atomic():
@@ -152,6 +153,8 @@ def import_webkassa_csv(file_bytes: bytes, cto_name: str) -> dict:
                         col_idx['org'] = idx
                     elif 'сроки' in cell_clean or 'срок' in cell_clean:
                         col_idx['expires'] = idx
+                    elif 'логин' in cell_clean or 'login' in cell_clean:
+                        col_idx['login'] = idx
                 continue
 
             # Данные строки
@@ -167,6 +170,11 @@ def import_webkassa_csv(file_bytes: bytes, cto_name: str) -> dict:
             bin_raw = row[col_idx['bin']].strip() if len(row) > col_idx['bin'] else ''
             org = row[col_idx['org']].strip() if len(row) > col_idx['org'] else ''
             expires_raw = row[col_idx['expires']].strip() if len(row) > col_idx['expires'] else ''
+            login_val = (
+                row[col_idx['login']].strip()
+                if col_idx['login'] is not None and len(row) > col_idx['login']
+                else ''
+            )
 
             expires_date = parse_webkassa_date(expires_raw)
             bin_clean = clean_bin_iin(bin_raw)
@@ -181,6 +189,8 @@ def import_webkassa_csv(file_bytes: bytes, cto_name: str) -> dict:
                 reg.ofd = ofd or reg.ofd
                 reg.bin_iin = bin_clean or reg.bin_iin
                 reg.organization = org or reg.organization
+                if login_val:
+                    reg.login = login_val
                 if expires_date:
                     reg.expires_at = expires_date
                 if cto_clean:
@@ -226,6 +236,7 @@ def import_webkassa_csv(file_bytes: bytes, cto_name: str) -> dict:
                     cto=cto_clean,
                     name=name,
                     serial_number=serial,
+                    login=login_val,
                     status=status,
                     ofd=ofd,
                     bin_iin=bin_clean or bin_raw,

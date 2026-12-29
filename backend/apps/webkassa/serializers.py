@@ -22,7 +22,7 @@ class WebkassaCashRegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = WebkassaCashRegister
         fields = (
-            'id', 'is_active', 'cto', 'name', 'serial_number', 'status', 'ofd',
+            'id', 'is_active', 'cto', 'name', 'serial_number', 'login', 'status', 'ofd',
             'bin_iin', 'organization', 'expires_at', 'company',
             'company_name', 'company_place_name', 'company_city',
             'company_software_type', 'company_node_type', 'company_bin',
@@ -58,14 +58,14 @@ class WebkassaCashRegisterSerializer(serializers.ModelSerializer):
             WebkassaCTO.objects.get_or_create(name=cleaned)
 
     def create(self, validated_data):
-        for field in ('cto', 'status', 'ofd', 'bin_iin', 'organization', 'comment'):
+        for field in ('cto', 'login', 'status', 'ofd', 'bin_iin', 'organization', 'comment'):
             if field in validated_data and isinstance(validated_data[field], str):
                 validated_data[field] = validated_data[field].strip()
         self._sync_cto_directory(validated_data.get('cto', ''))
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
-        for field in ('cto', 'status', 'ofd', 'bin_iin', 'organization', 'comment'):
+        for field in ('cto', 'login', 'status', 'ofd', 'bin_iin', 'organization', 'comment'):
             if field in validated_data and isinstance(validated_data[field], str):
                 validated_data[field] = validated_data[field].strip()
         if 'cto' in validated_data:

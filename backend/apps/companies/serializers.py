@@ -158,6 +158,7 @@ class CompanyWebkassaMixin:
                 'id': r.id,
                 'name': r.name,
                 'serial_number': r.serial_number,
+                'login': r.login,
                 'status': r.status,
                 'ofd': r.ofd,
                 'organization': r.organization,

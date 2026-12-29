@@ -1093,6 +1093,16 @@
               </div>
               <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-1 flex-wrap">
                 <span class="font-mono font-bold text-blue-600 dark:text-blue-400">{{ reg.serial_number }}</span>
+                <span v-if="reg.login" class="inline-flex items-center gap-1">
+                  • <span class="text-slate-500 dark:text-slate-400">Логин:</span>
+                  <QuickCopyBtn
+                    :text="reg.login"
+                    label="Логин WebKassa"
+                    class="inline-flex items-center"
+                  >
+                    <span class="font-mono font-semibold text-slate-800 dark:text-slate-100">{{ reg.login }}</span>
+                  </QuickCopyBtn>
+                </span>
                 <span v-if="reg.organization || reg.bin_iin">
                   • <span v-if="reg.organization" class="font-medium text-slate-700 dark:text-slate-300">{{ reg.organization }}</span>
                   <span v-if="reg.organization && reg.bin_iin"> / </span>
